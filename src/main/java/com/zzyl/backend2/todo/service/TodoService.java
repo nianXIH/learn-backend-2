@@ -18,9 +18,10 @@ public class TodoService {
         this.todoRepository = todoRepository;
     }
 
-    public Todo create(String title, String content) {
+    public Todo create(Long userId, String title, String content) {
         Instant now = Instant.now();
         Todo todo = new Todo();
+        todo.setUserId(userId);
         todo.setTitle(title);
         todo.setContent(content);
         todo.setCompleted(false);
@@ -29,16 +30,16 @@ public class TodoService {
         return todoRepository.save(todo);
     }
 
-    public List<Todo> findAll() {
-        return todoRepository.findAll();
+    public List<Todo> findAll(Long userId) {
+        return todoRepository.findByUserId(userId);
     }
 
-    public Todo findById(Long id) {
-        return todoRepository.findById(id)
+    public Todo findById(Long userId, Long id) {
+        return todoRepository.findByIdAndUserId(id, userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.TODO_NOT_FOUND, "Todo " + id + " not found"));
     }
 
-    public Todo update(Long id, String title, String content, Boolean completed) {
+    public Todo update(Long userId, Long id, String title, String content, Boolean completed) {
         if (title == null && content == null && completed == null) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR,
                     "At least one of title, content, completed must be provided");
@@ -46,7 +47,7 @@ public class TodoService {
         if (title != null && title.isBlank()) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "title must not be blank");
         }
-        Todo todo = findById(id);
+        Todo todo = findById(userId, id);
         if (title != null) {
             todo.setTitle(title);
         }
@@ -60,8 +61,8 @@ public class TodoService {
         return todoRepository.save(todo);
     }
 
-    public void delete(Long id) {
-        if (!todoRepository.deleteById(id)) {
+    public void delete(Long userId, Long id) {
+        if (!todoRepository.deleteByIdAndUserId(id, userId)) {
             throw new BusinessException(ErrorCode.TODO_NOT_FOUND, "Todo " + id + " not found");
         }
     }

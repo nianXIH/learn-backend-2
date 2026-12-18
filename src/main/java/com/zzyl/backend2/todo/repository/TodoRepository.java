@@ -7,12 +7,11 @@ import java.util.Optional;
 
 public interface TodoRepository {
 
-    /** id 为 null 时创建并分配新 id，否则覆盖已有记录 */
     Todo save(Todo todo);
 
-    Optional<Todo> findById(Long id);
+    Optional<Todo> findByIdAndUserId(Long id, Long userId);
 
-    List<Todo> findAll();
+    List<Todo> findByUserId(Long userId);
 
-    boolean deleteById(Long id);
+    boolean deleteByIdAndUserId(Long id, Long userId);
 }

@@ -1,10 +1,17 @@
 package com.zzyl.backend2.todo.model;
 
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
+
 import java.time.Instant;
 
+@TableName("todos")
 public class Todo {
 
+    @TableId(type = IdType.AUTO)
     private Long id;
+    private Long userId;
     private String title;
     private String content;
     private boolean completed;
@@ -14,23 +21,20 @@ public class Todo {
     public Todo() {
     }
 
-    public Todo copy() {
-        Todo copy = new Todo();
-        copy.setId(this.id);
-        copy.setTitle(this.title);
-        copy.setContent(this.content);
-        copy.setCompleted(this.completed);
-        copy.setCreatedAt(this.createdAt);
-        copy.setUpdatedAt(this.updatedAt);
-        return copy;
-    }
-
     public Long getId() {
         return id;
     }
 
     public void setId(Long id) {
         this.id = id;
+    }
+
+    public Long getUserId() {
+        return userId;
+    }
+
+    public void setUserId(Long userId) {
+        this.userId = userId;
     }
 
     public String getTitle() {

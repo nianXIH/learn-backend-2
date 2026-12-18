@@ -1,5 +1,6 @@
 package com.zzyl.backend2.todo.controller;
 
+import com.zzyl.backend2.common.security.CurrentUser;
 import com.zzyl.backend2.todo.model.TodoCreateRequest;
 import com.zzyl.backend2.todo.model.TodoResponse;
 import com.zzyl.backend2.todo.model.TodoUpdateRequest;
@@ -29,29 +30,33 @@ public class TodoController {
     }
 
     @PostMapping
-    public ResponseEntity<TodoResponse> create(@Valid @RequestBody TodoCreateRequest request) {
-        TodoResponse created = TodoResponse.from(todoService.create(request.title(), request.content()));
+    public ResponseEntity<TodoResponse> create(CurrentUser currentUser,
+                                               @Valid @RequestBody TodoCreateRequest request) {
+        TodoResponse created = TodoResponse.from(
+                todoService.create(currentUser.id(), request.title(), request.content()));
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 
     @GetMapping
-    public List<TodoResponse> list() {
-        return todoService.findAll().stream().map(TodoResponse::from).toList();
+    public List<TodoResponse> list(CurrentUser currentUser) {
+        return todoService.findAll(currentUser.id()).stream().map(TodoResponse::from).toList();
     }
 
     @GetMapping("/{id}")
-    public TodoResponse get(@PathVariable Long id) {
-        return TodoResponse.from(todoService.findById(id));
+    public TodoResponse get(CurrentUser currentUser, @PathVariable Long id) {
+        return TodoResponse.from(todoService.findById(currentUser.id(), id));
     }
 
     @PatchMapping("/{id}")
-    public TodoResponse update(@PathVariable Long id, @Valid @RequestBody TodoUpdateRequest request) {
-        return TodoResponse.from(todoService.update(id, request.title(), request.content(), request.completed()));
+    public TodoResponse update(CurrentUser currentUser, @PathVariable Long id,
+                               @Valid @RequestBody TodoUpdateRequest request) {
+        return TodoResponse.from(todoService.update(
+                currentUser.id(), id, request.title(), request.content(), request.completed()));
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> delete(@PathVariable Long id) {
-        todoService.delete(id);
+    public ResponseEntity<Void> delete(CurrentUser currentUser, @PathVariable Long id) {
+        todoService.delete(currentUser.id(), id);
         return ResponseEntity.noContent().build();
     }
 }
