@@ -5,6 +5,10 @@
 - Base URL：`http://localhost:8080`
 - 请求/响应格式：`application/json`
 - 时间字段：ISO-8601 UTC，例如 `2026-12-18T06:30:00Z`
+- 认证方式（基础 Session）：
+  - 调用 `POST /api/auth/login` 成功后，响应头 `Set-Cookie` 下发 `SESSION_ID`（`HttpOnly`、`SameSite=Strict`、`Path=/`、`Max-Age=1800`）
+  - 需要登录的接口需在请求头携带 Cookie：`Cookie: SESSION_ID=<value>`（浏览器会自动携带）
+  - 会话有效期 30 分钟；退出登录后立即失效；会话保存在服务端内存，应用重启后需重新登录
 
 ## 统一错误响应
 
@@ -30,16 +34,40 @@
 
 | 错误码 | HTTP 状态码 | 触发场景 |
 |---|---|---|
-| `VALIDATION_ERROR` | 400 | 请求体字段校验失败；PATCH 未提供任何字段；PATCH 的 title 为空白 |
+| `VALIDATION_ERROR` | 400 | 请求体字段校验失败；PATCH 未提供任何字段；PATCH 的 title 为空白；新密码与旧密码相同 |
 | `INVALID_REQUEST` | 400 | 请求体不是合法 JSON；路径参数类型错误（如 id 非数字） |
-| `TODO_NOT_FOUND` | 404 | 指定 id 的 Todo 不存在 |
+| `INVALID_CURRENT_PASSWORD` | 400 | 修改密码时当前密码不正确 |
+| `UNAUTHORIZED` | 401 | 未登录、Session 不存在/过期、用户被禁用或已不存在 |
+| `INVALID_CREDENTIALS` | 401 | 登录时用户名不存在或密码错误（统一返回，不区分账号是否存在） |
+| `ACCOUNT_DISABLED` | 401 | 登录凭证正确但账户被禁用 |
+| `TODO_NOT_FOUND` | 404 | 指定 id 的 Todo 不存在，或不属于当前登录用户（越权访问不泄露资源是否存在） |
+| `USERNAME_TAKEN` | 409 | 用户名已被注册（应用层查重 + 数据库唯一约束兜底） |
+| `EMAIL_TAKEN` | 409 | 邮箱已被注册/被其他用户使用（应用层查重 + 数据库唯一约束兜底） |
+| `USER_ALREADY_EXISTS` | 409 | 其他唯一约束冲突兜底 |
 | `INTERNAL_ERROR` | 500 | 服务器内部错误 |
 
-## Todo 对象
+## 数据对象
+
+### User 对象
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
 | `id` | number | 唯一标识（自增） |
+| `username` | string | 用户名（3~50 位字母、数字、下划线），唯一 |
+| `email` | string | 邮箱，唯一 |
+| `nickname` | string \| null | 昵称，可选，最多 50 字符 |
+| `status` | string | 账户状态，注册默认 `ACTIVE` |
+| `createdAt` | string | 创建时间（ISO-8601） |
+| `updatedAt` | string | 最后更新时间（ISO-8601） |
+
+响应中永远不包含密码或密码散列。
+
+### Todo 对象
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `id` | number | 唯一标识（自增） |
+| `userId` | number | 所属用户 id（由服务端按当前登录用户写入） |
 | `title` | string | 标题，必填，1~100 字符 |
 | `content` | string \| null | 内容，可选，最多 1000 字符 |
 | `completed` | boolean | 是否完成，创建时默认 `false` |
@@ -48,9 +76,131 @@
 
 ## 接口列表
 
-### 1. 创建 Todo
+### 认证接口
 
-`POST /api/todos`
+#### 1. 注册
+
+`POST /api/auth/register`（无需登录）
+
+请求体：
+
+```json
+{
+  "username": "alice",
+  "email": "alice@example.com",
+  "password": "password123",
+  "nickname": "Alice"
+}
+```
+
+- `username`：必填，3~50 位字母、数字或下划线，唯一
+- `email`：必填，合法邮箱，≤100 字符，唯一
+- `password`：必填，8~72 字符（服务端只存 BCrypt 散列）
+- `nickname`：可选，≤50 字符
+
+成功响应 `201 Created`，返回 User 对象（不含密码散列）。
+
+错误：
+
+- 参数不合法：`400 VALIDATION_ERROR`
+- 用户名已存在：`409 USERNAME_TAKEN`
+- 邮箱已存在：`409 EMAIL_TAKEN`
+
+#### 2. 登录
+
+`POST /api/auth/login`（无需登录）
+
+请求体：
+
+```json
+{
+  "username": "alice",
+  "password": "password123"
+}
+```
+
+成功响应 `200 OK`：
+
+- 响应头：`Set-Cookie: SESSION_ID=<随机会话ID>; Path=/; Max-Age=1800; HttpOnly; SameSite=Strict`
+- 响应体：User 对象
+
+错误：
+
+- 参数不合法：`400 VALIDATION_ERROR`
+- 用户名不存在或密码错误：`401 INVALID_CREDENTIALS`（两种情况返回相同的 `code` 与 `message`：`Invalid username or password`）
+- 账户被禁用：`401 ACCOUNT_DISABLED`
+
+#### 3. 退出登录
+
+`POST /api/auth/logout`（无需登录，幂等）
+
+- 若携带有效 `SESSION_ID` Cookie，服务端立即销毁该会话
+- 响应 `204 No Content`，并通过 `Set-Cookie`（`Max-Age=0`）清空 Cookie
+- 退出后旧 Cookie 再访问受保护接口返回 `401 UNAUTHORIZED`
+
+### 用户接口（均需登录）
+
+#### 4. 查询当前用户
+
+`GET /api/users/me`
+
+成功响应 `200 OK`，返回当前登录用户的 User 对象；未登录返回 `401 UNAUTHORIZED`。
+
+#### 5. 修改当前用户资料
+
+`PATCH /api/users/me`
+
+请求体可包含 `email`、`nickname` 的任意子集，至少提供一项：
+
+```json
+{
+  "email": "new@example.com",
+  "nickname": "NewName"
+}
+```
+
+成功响应 `200 OK`，返回更新后的 User 对象。
+
+错误：
+
+- 未提供任何字段 / 邮箱格式非法：`400 VALIDATION_ERROR`
+- 邮箱已被其他用户占用：`409 EMAIL_TAKEN`
+
+#### 6. 修改密码
+
+`PUT /api/users/me/password`
+
+请求体：
+
+```json
+{
+  "currentPassword": "password123",
+  "newPassword": "newPassword123"
+}
+```
+
+- `currentPassword`：当前密码，必填
+- `newPassword`：新密码，必填，8~72 字符，且不能与当前密码相同
+
+成功响应 `204 No Content`；此后旧密码登录失败（`401 INVALID_CREDENTIALS`），新密码可正常登录。
+
+错误：
+
+- 当前密码错误：`400 INVALID_CURRENT_PASSWORD`
+- 新密码长度不符 / 与当前密码相同：`400 VALIDATION_ERROR`
+
+### Todo 接口（均需登录）
+
+所有 Todo 接口仅操作当前登录用户自己的数据：
+
+- 创建时 `userId` 由服务端从会话中取得，请求体不接受 `userId`
+- 列表只返回当前用户的 Todo
+- 查询/更新/删除他人的 Todo 与不存在同样返回 `404 TODO_NOT_FOUND`，不泄露资源是否存在
+- 未登录或会话失效统一返回 `401 UNAUTHORIZED`
+
+#### 7. 创建 Todo
+
+`POST /api/todos`（需登录）
 
 请求体：
 
@@ -69,6 +219,7 @@
 ```json
 {
   "id": 1,
+  "userId": 1,
   "title": "Buy milk",
   "content": "2 liters",
   "completed": false,
@@ -89,16 +240,17 @@
 }
 ```
 
-### 2. 查询 Todo 列表
+#### 8. 查询当前用户的 Todo 列表
 
-`GET /api/todos`
+`GET /api/todos`（需登录）
 
-成功响应 `200 OK`（按 id 升序）：
+成功响应 `200 OK`（按 id 升序，仅包含当前用户的记录）：
 
 ```json
 [
   {
     "id": 1,
+    "userId": 1,
     "title": "Buy milk",
     "content": "2 liters",
     "completed": false,
@@ -108,17 +260,17 @@
 ]
 ```
 
-### 3. 查询 Todo 详情
+#### 9. 查询 Todo 详情
 
-`GET /api/todos/{id}`
+`GET /api/todos/{id}`（需登录）
 
 - 成功：`200 OK`，返回 Todo 对象
 - id 非数字：`400 INVALID_REQUEST`
-- 不存在：`404 TODO_NOT_FOUND`
+- 不存在或不属于当前用户：`404 TODO_NOT_FOUND`
 
-### 4. 更新 Todo（部分更新）
+#### 10. 更新 Todo（部分更新）
 
-`PATCH /api/todos/{id}`
+`PATCH /api/todos/{id}`（需登录）
 
 请求体可包含 `title`、`content`、`completed` 的任意子集，但至少提供一个字段：
 
@@ -138,34 +290,60 @@
 错误：
 
 - 请求体为 `{}` 或未提供任何字段：`400 VALIDATION_ERROR`
-- Todo 不存在：`404 TODO_NOT_FOUND`
+- Todo 不存在或不属于当前用户：`404 TODO_NOT_FOUND`
 
-### 5. 删除 Todo
+#### 11. 删除 Todo
 
-`DELETE /api/todos/{id}`
+`DELETE /api/todos/{id}`（需登录）
 
 - 成功：`204 No Content`（无响应体）
-- Todo 不存在：`404 TODO_NOT_FOUND`
+- Todo 不存在或不属于当前用户：`404 TODO_NOT_FOUND`
 
 ## curl 示例
 
 ```bash
-# 创建
-curl -i -X POST http://localhost:8080/api/todos \
+# 注册
+curl -i -X POST http://localhost:8080/api/auth/register \
+  -H "Content-Type: application/json" \
+  -d "{\"username\":\"alice\",\"email\":\"alice@example.com\",\"password\":\"password123\",\"nickname\":\"Alice\"}"
+
+# 登录（把会话 Cookie 保存到 cookie.txt）
+curl -i -c cookie.txt -X POST http://localhost:8080/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d "{\"username\":\"alice\",\"password\":\"password123\"}"
+
+# 查询当前用户
+curl -i -b cookie.txt http://localhost:8080/api/users/me
+
+# 修改资料
+curl -i -b cookie.txt -X PATCH http://localhost:8080/api/users/me \
+  -H "Content-Type: application/json" \
+  -d "{\"nickname\":\"NewName\"}"
+
+# 修改密码
+curl -i -b cookie.txt -X PUT http://localhost:8080/api/users/me/password \
+  -H "Content-Type: application/json" \
+  -d "{\"currentPassword\":\"password123\",\"newPassword\":\"newPassword123\"}"
+
+# 创建 Todo
+curl -i -b cookie.txt -X POST http://localhost:8080/api/todos \
   -H "Content-Type: application/json" \
   -d "{\"title\":\"Buy milk\",\"content\":\"2 liters\"}"
 
 # 列表
-curl -i http://localhost:8080/api/todos
+curl -i -b cookie.txt http://localhost:8080/api/todos
 
 # 详情
-curl -i http://localhost:8080/api/todos/1
+curl -i -b cookie.txt http://localhost:8080/api/todos/1
 
 # 更新
-curl -i -X PATCH http://localhost:8080/api/todos/1 \
+curl -i -b cookie.txt -X PATCH http://localhost:8080/api/todos/1 \
   -H "Content-Type: application/json" \
   -d "{\"completed\":true}"
 
 # 删除
-curl -i -X DELETE http://localhost:8080/api/todos/1
+curl -i -b cookie.txt -X DELETE http://localhost:8080/api/todos/1
+
+# 退出登录
+curl -i -b cookie.txt -X POST http://localhost:8080/api/auth/logout
 ```
