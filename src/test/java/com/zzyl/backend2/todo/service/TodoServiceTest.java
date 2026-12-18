@@ -3,106 +3,143 @@ package com.zzyl.backend2.todo.service;
 import com.zzyl.backend2.common.BusinessException;
 import com.zzyl.backend2.common.ErrorCode;
 import com.zzyl.backend2.todo.model.Todo;
-import com.zzyl.backend2.todo.repository.InMemoryTodoRepository;
+import com.zzyl.backend2.todo.repository.TodoRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 class TodoServiceTest {
 
+    private TodoRepository todoRepository;
     private TodoService todoService;
 
     @BeforeEach
     void setUp() {
-        todoService = new TodoService(new InMemoryTodoRepository());
+        todoRepository = mock(TodoRepository.class);
+        todoService = new TodoService(todoRepository);
+    }
+
+    private Todo existingTodo(Long id, Long userId) {
+        Todo todo = new Todo();
+        todo.setId(id);
+        todo.setUserId(userId);
+        todo.setTitle("existing");
+        todo.setContent("content");
+        todo.setCompleted(false);
+        todo.setCreatedAt(Instant.parse("2026-01-01T00:00:00Z"));
+        todo.setUpdatedAt(Instant.parse("2026-01-01T00:00:00Z"));
+        return todo;
     }
 
     @Test
-    void createAssignsIdAndDefaults() {
-        Todo todo = todoService.create("Buy milk", "2 liters");
-        assertNotNull(todo.getId());
-        assertEquals("Buy milk", todo.getTitle());
-        assertEquals("2 liters", todo.getContent());
-        assertFalse(todo.isCompleted());
-        assertNotNull(todo.getCreatedAt());
-        assertNotNull(todo.getUpdatedAt());
+    void createAssignsUserAndDefaults() {
+        when(todoRepository.save(any(Todo.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Todo created = todoService.create(7L, "Buy milk", "2 liters");
+
+        assertEquals(7L, created.getUserId());
+        assertEquals("Buy milk", created.getTitle());
+        assertEquals("2 liters", created.getContent());
+        assertFalse(created.isCompleted());
+        assertNotNull(created.getCreatedAt());
+        assertNotNull(created.getUpdatedAt());
+        verify(todoRepository).save(any(Todo.class));
     }
 
     @Test
-    void findAllReturnsAllTodos() {
-        todoService.create("a", null);
-        todoService.create("b", null);
-        List<Todo> todos = todoService.findAll();
-        assertEquals(2, todos.size());
+    void findAllIsScopedToUser() {
+        List<Todo> todos = List.of(existingTodo(1L, 7L));
+        when(todoRepository.findByUserId(7L)).thenReturn(todos);
+
+        assertEquals(todos, todoService.findAll(7L));
+        verify(todoRepository).findByUserId(7L);
     }
 
     @Test
-    void findByIdReturnsTodo() {
-        Todo created = todoService.create("title", null);
-        Todo found = todoService.findById(created.getId());
-        assertEquals(created.getId(), found.getId());
-        assertEquals("title", found.getTitle());
+    void findByIdReturnsUsersTodo() {
+        Todo todo = existingTodo(5L, 7L);
+        when(todoRepository.findByIdAndUserId(5L, 7L)).thenReturn(Optional.of(todo));
+
+        assertEquals(todo, todoService.findById(7L, 5L));
     }
 
     @Test
-    void findByIdThrowsNotFound() {
-        BusinessException ex = assertThrows(BusinessException.class, () -> todoService.findById(999L));
+    void findByIdMissingTodoThrowsNotFound() {
+        when(todoRepository.findByIdAndUserId(5L, 7L)).thenReturn(Optional.empty());
+
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> todoService.findById(7L, 5L));
         assertEquals(ErrorCode.TODO_NOT_FOUND, ex.getErrorCode());
+        assertEquals("Todo 5 not found", ex.getMessage());
     }
 
     @Test
-    void updateChangesProvidedFieldsOnly() {
-        Todo created = todoService.create("old", "old content");
-        Todo updated = todoService.update(created.getId(), "new", null, true);
-        assertEquals("new", updated.getTitle());
-        assertEquals("old content", updated.getContent());
+    void updateChangesProvidedFields() {
+        Todo todo = existingTodo(5L, 7L);
+        when(todoRepository.findByIdAndUserId(5L, 7L)).thenReturn(Optional.of(todo));
+        when(todoRepository.save(any(Todo.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Todo updated = todoService.update(7L, 5L, "new title", null, true);
+
+        assertEquals("new title", updated.getTitle());
+        assertEquals("content", updated.getContent());
         assertTrue(updated.isCompleted());
-        assertEquals(created.getCreatedAt(), updated.getCreatedAt());
-        assertNotNull(updated.getUpdatedAt());
+        assertNotEquals(Instant.parse("2026-01-01T00:00:00Z"), updated.getUpdatedAt());
+        verify(todoRepository).save(todo);
     }
 
     @Test
     void updateWithNoFieldsThrowsValidationError() {
-        Todo created = todoService.create("t", null);
         BusinessException ex = assertThrows(BusinessException.class,
-                () -> todoService.update(created.getId(), null, null, null));
+                () -> todoService.update(7L, 5L, null, null, null));
         assertEquals(ErrorCode.VALIDATION_ERROR, ex.getErrorCode());
     }
 
     @Test
     void updateWithBlankTitleThrowsValidationError() {
-        Todo created = todoService.create("t", null);
         BusinessException ex = assertThrows(BusinessException.class,
-                () -> todoService.update(created.getId(), "   ", null, null));
+                () -> todoService.update(7L, 5L, "   ", null, null));
         assertEquals(ErrorCode.VALIDATION_ERROR, ex.getErrorCode());
     }
 
     @Test
     void updateMissingTodoThrowsNotFound() {
+        when(todoRepository.findByIdAndUserId(5L, 7L)).thenReturn(Optional.empty());
+
         BusinessException ex = assertThrows(BusinessException.class,
-                () -> todoService.update(999L, "x", null, null));
+                () -> todoService.update(7L, 5L, "x", null, null));
         assertEquals(ErrorCode.TODO_NOT_FOUND, ex.getErrorCode());
     }
 
     @Test
-    void deleteRemovesTodo() {
-        Todo created = todoService.create("t", null);
-        todoService.delete(created.getId());
-        BusinessException ex = assertThrows(BusinessException.class,
-                () -> todoService.findById(created.getId()));
-        assertEquals(ErrorCode.TODO_NOT_FOUND, ex.getErrorCode());
+    void deleteRemovesUsersTodo() {
+        when(todoRepository.deleteByIdAndUserId(5L, 7L)).thenReturn(true);
+
+        todoService.delete(7L, 5L);
+
+        verify(todoRepository).deleteByIdAndUserId(5L, 7L);
     }
 
     @Test
     void deleteMissingTodoThrowsNotFound() {
-        BusinessException ex = assertThrows(BusinessException.class, () -> todoService.delete(999L));
+        when(todoRepository.deleteByIdAndUserId(5L, 7L)).thenReturn(false);
+
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> todoService.delete(7L, 5L));
         assertEquals(ErrorCode.TODO_NOT_FOUND, ex.getErrorCode());
     }
 }
