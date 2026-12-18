@@ -8,6 +8,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
@@ -20,6 +21,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 @AutoConfigureMockMvc
+@TestPropertySource(properties = "app.auth.secret=test-only-secret-0123456789abcdef0123456789abcdef")
 public abstract class ApiTestSupport {
 
     @Autowired
@@ -58,7 +60,7 @@ public abstract class ApiTestSupport {
                                 Map.of("username", username, "password", password))))
                 .andExpect(status().isOk())
                 .andReturn();
-        return extractSessionCookie(result);
+        return extractAuthCookie(result);
     }
 
     protected Cookie registerAndLogin(String username) throws Exception {
@@ -67,13 +69,15 @@ public abstract class ApiTestSupport {
         return login(username, "password123");
     }
 
-    protected Cookie extractSessionCookie(MvcResult result) {
+    protected Cookie extractAuthCookie(MvcResult result) {
         String setCookie = result.getResponse().getHeader("Set-Cookie");
         if (setCookie == null) {
             throw new IllegalStateException("No Set-Cookie header in response");
         }
         String firstPart = setCookie.split(";", 2)[0];
-        String sessionId = firstPart.substring(firstPart.indexOf('=') + 1);
-        return new Cookie("SESSION_ID", sessionId);
+        int separator = firstPart.indexOf('=');
+        String name = firstPart.substring(0, separator);
+        String value = firstPart.substring(separator + 1);
+        return new Cookie(name, value);
     }
 }

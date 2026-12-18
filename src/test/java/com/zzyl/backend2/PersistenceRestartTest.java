@@ -21,7 +21,8 @@ class PersistenceRestartTest {
     private ConfigurableApplicationContext startContext() {
         return new SpringApplicationBuilder(Backend2Application.class)
                 .web(WebApplicationType.NONE)
-                .run("--spring.main.banner-mode=off", "--logging.level.root=WARN");
+                .run("--spring.main.banner-mode=off", "--logging.level.root=WARN",
+                        "--app.auth.secret=test-only-secret-0123456789abcdef0123456789abcdef");
     }
 
     @Test

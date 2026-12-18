@@ -6,12 +6,12 @@ import org.springframework.http.ResponseCookie;
 
 import java.time.Duration;
 
-public final class SessionCookies {
+public final class AuthCookies {
 
-    private SessionCookies() {
+    private AuthCookies() {
     }
 
-    public static String extractSessionId(HttpServletRequest request, String cookieName) {
+    public static String extract(HttpServletRequest request, String cookieName) {
         Cookie[] cookies = request.getCookies();
         if (cookies == null) {
             return null;
@@ -24,8 +24,8 @@ public final class SessionCookies {
         return null;
     }
 
-    public static ResponseCookie create(String cookieName, String sessionId, Duration ttl, boolean secure) {
-        return ResponseCookie.from(cookieName, sessionId)
+    public static ResponseCookie create(String cookieName, String value, Duration ttl, boolean secure) {
+        return ResponseCookie.from(cookieName, value)
                 .httpOnly(true)
                 .secure(secure)
                 .sameSite("Strict")

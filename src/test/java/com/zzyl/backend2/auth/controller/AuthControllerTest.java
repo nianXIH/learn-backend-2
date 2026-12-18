@@ -57,7 +57,7 @@ class AuthControllerTest extends ApiTestSupport {
     }
 
     @Test
-    void loginReturnsUserAndSetsHttpOnlySessionCookie() throws Exception {
+    void loginReturnsUserAndSetsSignedHttpOnlyCookie() throws Exception {
         performRegister("alice", "alice@example.com", "password123", "Alice")
                 .andExpect(status().isCreated());
         mockMvc.perform(post("/api/auth/login")
@@ -67,7 +67,7 @@ class AuthControllerTest extends ApiTestSupport {
                 .andExpect(jsonPath("$.username").value("alice"))
                 .andExpect(jsonPath("$.passwordHash").doesNotExist())
                 .andExpect(header().string("Set-Cookie", allOf(
-                        containsString("SESSION_ID="),
+                        containsString("AUTH_COOKIE="),
                         containsString("HttpOnly"),
                         containsString("SameSite=Strict"),
                         containsString("Path=/"),
@@ -106,18 +106,18 @@ class AuthControllerTest extends ApiTestSupport {
     }
 
     @Test
-    void logoutInvalidatesSession() throws Exception {
+    void logoutClearsCookieButStatelessCredentialRemainsValidUntilExpiry() throws Exception {
         Cookie cookie = registerAndLogin("alice");
         mockMvc.perform(get("/api/users/me").cookie(cookie))
                 .andExpect(status().isOk());
         mockMvc.perform(post("/api/auth/logout").cookie(cookie))
                 .andExpect(status().isNoContent())
                 .andExpect(header().string("Set-Cookie", allOf(
-                        containsString("SESSION_ID="),
+                        containsString("AUTH_COOKIE="),
                         containsString("Max-Age=0"))));
+        // 签名 Cookie 无服务端状态，旧凭据在过期前仍然有效——这是该方案的已知撤销限制
         mockMvc.perform(get("/api/users/me").cookie(cookie))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+                .andExpect(status().isOk());
     }
 
     @Test
@@ -134,8 +134,31 @@ class AuthControllerTest extends ApiTestSupport {
     }
 
     @Test
-    void protectedEndpointWithUnknownSessionReturns401() throws Exception {
-        mockMvc.perform(get("/api/users/me").cookie(new Cookie("SESSION_ID", "unknown-session")))
+    void protectedEndpointWithInvalidCookieReturns401() throws Exception {
+        mockMvc.perform(get("/api/users/me").cookie(new Cookie("AUTH_COOKIE", "not-a-valid-credential")))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+    }
+
+    @Test
+    void tamperedCookieIsRejected() throws Exception {
+        Cookie cookie = registerAndLogin("alice");
+        String[] parts = cookie.getValue().split("\\.");
+        String signature = parts[2];
+        char original = signature.charAt(5);
+        char replacement = original == 'A' ? 'B' : 'A';
+        String tampered = parts[0] + "." + parts[1] + "."
+                + signature.substring(0, 5) + replacement + signature.substring(6);
+        mockMvc.perform(get("/api/users/me").cookie(new Cookie("AUTH_COOKIE", tampered)))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+    }
+
+    @Test
+    void forgedUnsignedCookieIsRejected() throws Exception {
+        // alg=none 的未签名 JWT，试图伪造 sub=1
+        String unsigned = "eyJhbGciOiJub25lIn0.eyJzdWIiOiIxIn0.";
+        mockMvc.perform(get("/api/users/me").cookie(new Cookie("AUTH_COOKIE", unsigned)))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
     }

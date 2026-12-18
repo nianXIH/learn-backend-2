@@ -4,12 +4,21 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.time.Duration;
 
-@ConfigurationProperties(prefix = "app.session")
-public class SessionProperties {
+@ConfigurationProperties(prefix = "app.auth")
+public class AuthProperties {
 
+    private String secret;
     private Duration ttl = Duration.ofMinutes(30);
-    private String cookieName = "SESSION_ID";
+    private String cookieName = "AUTH_COOKIE";
     private boolean cookieSecure = false;
+
+    public String getSecret() {
+        return secret;
+    }
+
+    public void setSecret(String secret) {
+        this.secret = secret;
+    }
 
     public Duration getTtl() {
         return ttl;

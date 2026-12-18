@@ -1,14 +1,13 @@
 package com.zzyl.backend2.auth.controller;
 
-import com.zzyl.backend2.auth.SessionAuthService;
-import com.zzyl.backend2.auth.SessionCookies;
-import com.zzyl.backend2.auth.SessionProperties;
+import com.zzyl.backend2.auth.AuthCookies;
+import com.zzyl.backend2.auth.AuthProperties;
+import com.zzyl.backend2.auth.SignedCookieAuthService;
 import com.zzyl.backend2.user.model.LoginRequest;
 import com.zzyl.backend2.user.model.RegisterRequest;
 import com.zzyl.backend2.user.model.User;
 import com.zzyl.backend2.user.model.UserResponse;
 import com.zzyl.backend2.user.service.UserService;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -28,14 +27,14 @@ public class AuthController {
     private static final Logger log = LoggerFactory.getLogger(AuthController.class);
 
     private final UserService userService;
-    private final SessionAuthService sessionAuthService;
-    private final SessionProperties sessionProperties;
+    private final SignedCookieAuthService authService;
+    private final AuthProperties authProperties;
 
-    public AuthController(UserService userService, SessionAuthService sessionAuthService,
-                          SessionProperties sessionProperties) {
+    public AuthController(UserService userService, SignedCookieAuthService authService,
+                          AuthProperties authProperties) {
         this.userService = userService;
-        this.sessionAuthService = sessionAuthService;
-        this.sessionProperties = sessionProperties;
+        this.authService = authService;
+        this.authProperties = authProperties;
     }
 
     @PostMapping("/register")
@@ -47,10 +46,10 @@ public class AuthController {
     @PostMapping("/login")
     public ResponseEntity<UserResponse> login(@Valid @RequestBody LoginRequest request) {
         User user = userService.authenticate(request.username(), request.password());
-        String sessionId = sessionAuthService.createSession(user.getId());
-        ResponseCookie cookie = SessionCookies.create(
-                sessionProperties.getCookieName(), sessionId,
-                sessionProperties.getTtl(), sessionProperties.isCookieSecure());
+        String credential = authService.issue(user.getId());
+        ResponseCookie cookie = AuthCookies.create(
+                authProperties.getCookieName(), credential,
+                authProperties.getTtl(), authProperties.isCookieSecure());
         log.debug("User '{}' logged in", user.getUsername());
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, cookie.toString())
@@ -58,13 +57,11 @@ public class AuthController {
     }
 
     @PostMapping("/logout")
-    public ResponseEntity<Void> logout(HttpServletRequest request) {
-        String sessionId = SessionCookies.extractSessionId(request, sessionProperties.getCookieName());
-        if (sessionId != null) {
-            sessionAuthService.destroy(sessionId);
-        }
-        ResponseCookie expired = SessionCookies.expired(
-                sessionProperties.getCookieName(), sessionProperties.isCookieSecure());
+    public ResponseEntity<Void> logout() {
+        // 签名 Cookie 是无状态的：服务端没有会话可撤销，退出只能让浏览器清除 Cookie；
+        // 旧 Cookie 在过期前仍可能被重放，这是该方案已知的撤销限制。
+        ResponseCookie expired = AuthCookies.expired(
+                authProperties.getCookieName(), authProperties.isCookieSecure());
         return ResponseEntity.noContent()
                 .header(HttpHeaders.SET_COOKIE, expired.toString())
                 .build();
