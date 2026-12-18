@@ -5,10 +5,13 @@
 - Base URL：`http://localhost:8080`
 - 请求/响应格式：`application/json`
 - 时间字段：ISO-8601 UTC，例如 `2026-12-18T06:30:00Z`
-- 认证方式（基础 Session）：
-  - 调用 `POST /api/auth/login` 成功后，响应头 `Set-Cookie` 下发 `SESSION_ID`（`HttpOnly`、`SameSite=Strict`、`Path=/`、`Max-Age=1800`）
-  - 需要登录的接口需在请求头携带 Cookie：`Cookie: SESSION_ID=<value>`（浏览器会自动携带）
-  - 会话有效期 30 分钟；退出登录后立即失效；会话保存在服务端内存，应用重启后需重新登录
+- 认证方式（JWT Access Token，最终方案）：
+  - 调用 `POST /api/auth/login` 成功后，响应体返回 `accessToken`（HS256 签名 JWT，默认有效期 30 分钟），**不设置 Cookie**
+  - 需要登录的接口在请求头携带：`Authorization: Bearer <accessToken>`
+  - 服务端校验签名、`iss`、`exp`、`jti` 撤销状态，并确认用户存在且为 `ACTIVE`；Token 缺失、Header 格式错误、签名无效、过期、已撤销或用户被禁用统一返回 `401 UNAUTHORIZED`
+  - 退出登录后当前 Token 立即失效（加入服务端内存撤销名单）
+  - 认证不依赖 Cookie，不使用 CSRF 校验；客户端应在每次请求显式附加 Header
+- Token 声明（最小化）：`sub`（用户 id）、`iss`（`backend2`）、`iat`、`exp`、`jti`（随机 UUID）；不包含密码、邮箱、昵称等敏感资料
 
 ## 统一错误响应
 
@@ -37,7 +40,7 @@
 | `VALIDATION_ERROR` | 400 | 请求体字段校验失败；PATCH 未提供任何字段；PATCH 的 title 为空白；新密码与旧密码相同 |
 | `INVALID_REQUEST` | 400 | 请求体不是合法 JSON；路径参数类型错误（如 id 非数字） |
 | `INVALID_CURRENT_PASSWORD` | 400 | 修改密码时当前密码不正确 |
-| `UNAUTHORIZED` | 401 | 未登录、Session 不存在/过期、用户被禁用或已不存在 |
+| `UNAUTHORIZED` | 401 | 未携带 Token、Token 格式错误/签名无效/已过期/已被撤销、用户被禁用或已不存在 |
 | `INVALID_CREDENTIALS` | 401 | 登录时用户名不存在或密码错误（统一返回，不区分账号是否存在） |
 | `ACCOUNT_DISABLED` | 401 | 登录凭证正确但账户被禁用 |
 | `TODO_NOT_FOUND` | 404 | 指定 id 的 Todo 不存在，或不属于当前登录用户（越权访问不泄露资源是否存在） |
@@ -61,6 +64,15 @@
 | `updatedAt` | string | 最后更新时间（ISO-8601） |
 
 响应中永远不包含密码或密码散列。
+
+### 登录响应对象
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `accessToken` | string | HS256 签名 JWT，放入 `Authorization: Bearer <accessToken>` |
+| `tokenType` | string | 固定为 `Bearer` |
+| `expiresIn` | number | 有效期（秒），默认 `1800`（由 `app.auth.token.ttl` 决定） |
+| `user` | object | 当前登录用户的 User 对象（不含密码散列） |
 
 ### Todo 对象
 
@@ -119,10 +131,30 @@
 }
 ```
 
-成功响应 `200 OK`：
+成功响应 `200 OK`（不设置 `Set-Cookie`，无响应头 Cookie）：
 
-- 响应头：`Set-Cookie: SESSION_ID=<随机会话ID>; Path=/; Max-Age=1800; HttpOnly; SameSite=Strict`
-- 响应体：User 对象
+```json
+{
+  "accessToken": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIiwiaXNzIjoiYmFja2VuZDIi...",
+  "tokenType": "Bearer",
+  "expiresIn": 1800,
+  "user": {
+    "id": 1,
+    "username": "alice",
+    "email": "alice@example.com",
+    "nickname": "Alice",
+    "status": "ACTIVE",
+    "createdAt": "2026-12-18T06:30:00Z",
+    "updatedAt": "2026-12-18T06:30:00Z"
+  }
+}
+```
+
+后续访问受保护接口时携带请求头：
+
+```http
+Authorization: Bearer eyJhbGciOiJIUzI1NiJ9....
+```
 
 错误：
 
@@ -134,17 +166,21 @@
 
 `POST /api/auth/logout`（无需登录，幂等）
 
-- 若携带有效 `SESSION_ID` Cookie，服务端立即销毁该会话
-- 响应 `204 No Content`，并通过 `Set-Cookie`（`Max-Age=0`）清空 Cookie
-- 退出后旧 Cookie 再访问受保护接口返回 `401 UNAUTHORIZED`
+- 若请求头携带有效的 `Authorization: Bearer <accessToken>`，服务端将该 Token 的 `jti` 加入撤销名单，使其立即失效
+- 未携带 Token 或 Token 非法/已过期时不报错，无副作用
+- 响应 `204 No Content`（无响应体，不设置 Cookie）
+- 退出后旧 Token 再访问受保护接口返回 `401 UNAUTHORIZED`
+- 说明：退出只撤销当前 Token；同一用户其他已签发的 Token 在有效期（默认 30 分钟）内仍有效。撤销名单保存在单实例进程内存，应用重启后清空
 
 ### 用户接口（均需登录）
+
+以下接口均需在请求头携带 `Authorization: Bearer <accessToken>`；缺失、格式错误、无效、过期或已撤销统一返回 `401 UNAUTHORIZED`。
 
 #### 4. 查询当前用户
 
 `GET /api/users/me`
 
-成功响应 `200 OK`，返回当前登录用户的 User 对象；未登录返回 `401 UNAUTHORIZED`。
+成功响应 `200 OK`，返回当前登录用户的 User 对象。
 
 #### 5. 修改当前用户资料
 
@@ -184,6 +220,8 @@
 
 成功响应 `204 No Content`；此后旧密码登录失败（`401 INVALID_CREDENTIALS`），新密码可正常登录。
 
+已知限制：修改密码不会撤销该用户已签发的其他 Token，旧 Token 在有效期内仍可访问，过期后需使用新密码重新登录。
+
 错误：
 
 - 当前密码错误：`400 INVALID_CURRENT_PASSWORD`
@@ -191,12 +229,14 @@
 
 ### Todo 接口（均需登录）
 
+以下接口均需在请求头携带 `Authorization: Bearer <accessToken>`。
+
 所有 Todo 接口仅操作当前登录用户自己的数据：
 
-- 创建时 `userId` 由服务端从会话中取得，请求体不接受 `userId`
+- 创建时 `userId` 由服务端从认证上下文（当前 Token 对应的用户身份）中取得，请求体不接受 `userId`
 - 列表只返回当前用户的 Todo
 - 查询/更新/删除他人的 Todo 与不存在同样返回 `404 TODO_NOT_FOUND`，不泄露资源是否存在
-- 未登录或会话失效统一返回 `401 UNAUTHORIZED`
+- 未登录或 Token 无效、过期、已撤销统一返回 `401 UNAUTHORIZED`
 
 #### 7. 创建 Todo
 
@@ -307,43 +347,47 @@ curl -i -X POST http://localhost:8080/api/auth/register \
   -H "Content-Type: application/json" \
   -d "{\"username\":\"alice\",\"email\":\"alice@example.com\",\"password\":\"password123\",\"nickname\":\"Alice\"}"
 
-# 登录（把会话 Cookie 保存到 cookie.txt）
-curl -i -c cookie.txt -X POST http://localhost:8080/api/auth/login \
+# 登录并提取 accessToken（需要 jq；也可直接看响应体，手动复制 accessToken）
+TOKEN=$(curl -s -X POST http://localhost:8080/api/auth/login \
   -H "Content-Type: application/json" \
-  -d "{\"username\":\"alice\",\"password\":\"password123\"}"
+  -d "{\"username\":\"alice\",\"password\":\"password123\"}" | jq -r .accessToken)
 
 # 查询当前用户
-curl -i -b cookie.txt http://localhost:8080/api/users/me
+curl -i -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/users/me
 
 # 修改资料
-curl -i -b cookie.txt -X PATCH http://localhost:8080/api/users/me \
+curl -i -X PATCH http://localhost:8080/api/users/me \
+  -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"nickname\":\"NewName\"}"
 
 # 修改密码
-curl -i -b cookie.txt -X PUT http://localhost:8080/api/users/me/password \
+curl -i -X PUT http://localhost:8080/api/users/me/password \
+  -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"currentPassword\":\"password123\",\"newPassword\":\"newPassword123\"}"
 
 # 创建 Todo
-curl -i -b cookie.txt -X POST http://localhost:8080/api/todos \
+curl -i -X POST http://localhost:8080/api/todos \
+  -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"title\":\"Buy milk\",\"content\":\"2 liters\"}"
 
 # 列表
-curl -i -b cookie.txt http://localhost:8080/api/todos
+curl -i -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/todos
 
 # 详情
-curl -i -b cookie.txt http://localhost:8080/api/todos/1
+curl -i -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/todos/1
 
 # 更新
-curl -i -b cookie.txt -X PATCH http://localhost:8080/api/todos/1 \
+curl -i -X PATCH http://localhost:8080/api/todos/1 \
+  -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"completed\":true}"
 
 # 删除
-curl -i -b cookie.txt -X DELETE http://localhost:8080/api/todos/1
+curl -i -X DELETE -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/todos/1
 
-# 退出登录
-curl -i -b cookie.txt -X POST http://localhost:8080/api/auth/logout
+# 退出登录（撤销当前 Token）
+curl -i -X POST -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/auth/logout
 ```
