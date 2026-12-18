@@ -1,6 +1,6 @@
-# learn-backend 第二轮：Web 基础与用户域
+# learn-backend 电商第一轮：数据库、TodoList 与网页登录
 
-基于 Spring Boot 的后端练习项目，按考核文档分阶段实现：TodoList 分层 CRUD → MySQL 持久化与用户域 → 签名 Cookie / Session / Token 认证方案渐进实验，最终保留 **JWT Access Token（`Authorization: Bearer`）** 作为登录方案。
+基于 Spring Boot 的后端练习项目，按考核文档分阶段实现：TodoList 分层 CRUD → MySQL 持久化与用户域 → 签名 Cookie / Session / Token 认证方案渐进实验（最终保留 **JWT Access Token（`Authorization: Bearer`）**）→ 网页登录与 TodoList 页面 → Apifox 接口定义与调试用例。
 
 ## 当前进度
 
@@ -11,13 +11,15 @@
   - [x] 版本二：Cookie + Session — tag `auth-v2-session`
   - [x] 版本三：Token（JWT）— tag `auth-v3-token`
   - [x] 最终选型：Token（JWT + Bearer）— tag `stage-3-auth-final`
+- [x] 网页页面：注册/登录/退出、查看与修改资料、修改密码、登录后 TodoList 操作、结果与错误提示
+- [x] Apifox 接口定义与调试用例（`docs/apifox/`，含导入与运行说明）
 - [x] Bonus：交互式 API 文档（springdoc-openapi + Swagger UI）
 
 ## 环境要求
 
 - JDK 21+
 - Maven 3.9+
-- Docker（含 Docker Compose），用于启动 MySQL
+- MySQL 8（本项目用 Docker Compose 启动本地 MySQL，属选学方式；使用本机 MySQL 8 时创建 `backend2` 库并通过下方 `DB_*` 环境变量指向即可）
 
 ## 技术选型
 
@@ -92,7 +94,23 @@ mvn spring-boot:run
 | `app.auth.token.issuer` | — | `backend2` | JWT `iss` 声明，校验时必须匹配 |
 | `app.auth.token.ttl` | — | `30m` | Access Token 有效期（秒数通过登录响应 `expiresIn` 返回） |
 
-### 4. 交互式 API 文档（Swagger UI）
+### 4. 网页页面
+
+应用启动后，浏览器访问 `http://localhost:8083/` 即可使用网页版 TodoList（无需单独构建前端，页面文件在 `src/main/resources/static/`）：
+
+1. 打开首页，切换到「注册」页签创建账号；
+2. 登录后进入主界面：查看/修改自己的邮箱与昵称、修改密码、创建/查看/编辑/标记完成/删除待办；
+3. 点击「退出」清除本地登录态并撤销当前 Token；
+4. 页面未登录时不展示资料与待办数据，直接调用受保护接口返回 `401 UNAUTHORIZED`；登录失效（Token 过期、被撤销、伪造）后前端自动清理本地登录态并回到登录页提示重新登录。
+
+实现说明：
+
+- 页面使用原生 HTML/CSS/JS，通过 `fetch` 调用 `/api/**` 接口；登录后将 `accessToken` 与过期时间保存在 `localStorage`，每个受保护请求显式携带 `Authorization: Bearer <accessToken>`
+- 页面操作结果通过提示条反馈，接口错误（`400/401/404/409/500`）以 `message（CODE）` 与校验详情展示，不隐藏失败
+- Token 不放在 Cookie 中，不依赖浏览器自动携带，因此没有 CSRF 面；相关安全取舍见「已知问题」
+- 浏览器操作与错误提示的实际验证记录见 [docs/verification.md](docs/verification.md)
+
+### 5. 交互式 API 文档（Swagger UI）
 
 应用启动后（需先设置 `AUTH_TOKEN_SECRET`）可直接访问：
 
@@ -103,7 +121,15 @@ mvn spring-boot:run
 
 说明：Swagger 文档中的全局 `bearerAuth` 仅用于让页面携带请求头，实际鉴权仍由服务端 `CurrentUserArgumentResolver` 校验 JWT 完成；自定义 `CurrentUser` 参数通过 `@Parameter(hidden = true)` 隐藏，不会出现在接口参数列表中。文档端点默认开启，生产环境可通过 `springdoc.api-docs.enabled=false`、`springdoc.swagger-ui.enabled=false` 关闭。
 
-### 5. 停止与清理
+### 6. Apifox 接口定义与调试
+
+`docs/apifox/` 提供可导入 Apifox 的接口定义与调试用例（仅含示例账号与占位配置，不含真实密码或有效 Token）：
+
+- `docs/apifox/openapi.json`：OpenAPI 3.1 接口定义（由 `/v3/api-docs` 导出）
+- `docs/apifox/learn-backend.postman_collection.json`：调试用例（5 个文件夹、27 个请求，覆盖正常/未登录/越权/重复注册/错误密码/改密/非法参数/不存在/退出后失效）
+- `docs/apifox/README.md`：文件说明、导入步骤、变量表、27 步执行顺序与预期结果、手动设置登录凭据方法
+
+### 7. 停止与清理
 
 ```bash
 docker compose down       # 停止并移除 MySQL 容器，保留数据卷
@@ -156,7 +182,19 @@ src/main/java/com/zzyl/backend2
 
 src/main/resources
 ├── application.yml                   # 数据源/Flyway/MyBatis-Plus/Token 配置
-└── db/migration/V1__init_schema.sql  # users、todos 建表脚本（唯一约束、索引、外键）
+├── db/migration/V1__init_schema.sql  # users、todos 建表脚本（唯一约束、索引、外键）
+└── static/                           # 网页页面（Spring Boot 直接托管，无需构建）
+    ├── index.html                    # 登录/注册、资料、改密、TodoList、编辑弹窗
+    ├── css/style.css                 # 页面样式
+    └── js/app.js                     # fetch 调用接口、Bearer Token 管理、渲染与错误提示
+
+docs/
+├── api.md                            # 静态接口文档
+├── verification.md                   # 浏览器 / Apifox / 重启 / 自动化测试验证记录
+└── apifox/                           # Apifox 可导入的接口定义与调试用例
+    ├── openapi.json                  # OpenAPI 3.1 接口定义（/v3/api-docs 导出）
+    ├── learn-backend.postman_collection.json # 调试用例（27 个请求）
+    └── README.md                     # 导入步骤、变量与预期结果
 ```
 
 ### 分层与解耦
@@ -179,6 +217,45 @@ MyBatis-Plus 实现（Mapper → MySQL）
 - Todo 的 `userId` 只来自认证上下文，不信任请求体；查询/更新/删除均带 `user_id` 条件，越权与不存在统一返回 `404 TODO_NOT_FOUND`
 - 数据库层用唯一约束（`uk_users_username`、`uk_users_email`）兜底并发注册冲突，仓储层将 `DuplicateKeyException` 转为业务 `409`
 - 认证方案实验只在 `auth` 模块内部替换签发/校验/退出的实现，Todo / User Controller 始终只依赖 `CurrentUser`，三版实验均未改动业务模块的认证依赖方式；移除 Todo 模块不影响用户域与其他模块编译运行
+
+### MVC 与代码分层的关系
+
+MVC 是“请求处理与界面呈现”的职责划分，本项目结合页面与 JSON 接口对应如下：
+
+| MVC 角色 | 在本项目中的体现 |
+|---|---|
+| Model（模型） | 业务数据与规则：`User`、`Todo` 实体与请求/响应 DTO、`UserService` / `TodoService` 中的业务规则（归属校验、默认值、时间戳、404/409 判定）；数据最终保存在 MySQL 的 `users`、`todos` 表 |
+| View（视图） | 网页界面：`src/main/resources/static/index.html` + `css/style.css` + `js/app.js` 负责展示；接口返回的 JSON（`UserResponse`、`TodoResponse`、`ErrorResponse`）是给页面/客户端消费的数据视图，不是 HTML 模板 |
+| Controller（控制器） | `AuthController` / `UserController` / `TodoController`：接收 HTTP 请求、做参数绑定与 `@Valid` 校验、声明 `CurrentUser` 表示需要登录、调用 Service 并返回状态码与响应体 |
+
+一次页面操作在 MVC 中的协作：浏览器点击「创建待办」→ `app.js` 发送 `POST /api/todos`（带 `Authorization: Bearer`）→ Controller 校验请求体并解析当前用户 → Service 写入 MySQL → 返回 `201 + Todo JSON` → 页面 JS（View）用返回数据更新列表。返回 JSON 的接口没有服务端模板渲染，但“Model 数据与规则、Controller 处理请求、View 展示结果”的职责依然存在，View 前移到浏览器端。
+
+MVC 与代码分层不能直接等同：
+
+- Controller/Service/Mapper（Repository）是后端代码的分层：Controller 只负责 HTTP 边界，Service 承载业务规则，Repository/Mapper 负责数据访问；它们共同实现 MVC 中的 Model 与 Controller 部分，其中 Service、Mapper 不属于 MVC 三要素之一
+- 本项目没有使用服务端模板引擎（如 Thymeleaf），View 由静态页面承担；Swagger UI 是接口文档页面，不属于业务 View
+- `src/main/resources/static` 页面只调用 `/api/**`，页面状态来自接口响应，不在服务端生成 HTML
+
+### 网页页面与 Cookie / Session / Token
+
+页面登录与后续请求的实际流程（最终方案）：
+
+1. 注册：`POST /api/auth/register` 校验参数与唯一性，密码经 BCrypt 散列后写入 `users`，响应不含密码散列
+2. 登录：`POST /api/auth/login` 校验用户名与密码，签发 JWT Access Token（claims：`sub` 用户 id、`iss`、`iat`、`exp`、`jti`），响应返回 `accessToken / tokenType / expiresIn / user`，**不设置 Cookie**
+3. 后续请求：页面把 Token 存入 `localStorage`，每个受保护请求携带 `Authorization: Bearer <accessToken>`；服务端验签、校验 `iss`/`exp`/`jti` 撤销状态，并查库确认用户存在且 `ACTIVE`，再注入 `CurrentUser`
+4. 过期：Token 超过 `exp`（默认 30 分钟）即被拒绝，接口返回 `401 UNAUTHORIZED`；页面检测到 401 清除本地登录态并回到登录页，需要重新登录
+5. 退出：`POST /api/auth/logout` 将当前 Token 的 `jti` 加入服务端内存撤销名单并返回 204；页面清空 `localStorage` 回到登录页，旧 Token 再请求受保护接口返回 `401 UNAUTHORIZED`
+6. 用户数据隔离：Todo 的 `userId` 只取自 `CurrentUser`（Token 的 `sub`），不接受请求体指定；所有查询/更新/删除都带 `user_id` 条件，操作他人 Todo 与不存在同样返回 `404 TODO_NOT_FOUND`；资料查询/修改/改密也只作用于当前 Token 对应账号
+
+三种认证凭据的作用与对比（详细演进见下一节）：
+
+| 凭据 | 作用 | 过期处理 | 退出处理 | 用户数据隔离 |
+|---|---|---|---|---|
+| 签名 Cookie（v1，历史 tag） | 浏览器自动携带的 Cookie 内存放签名 JWT，作为登录凭据 | Cookie `Max-Age` 到期 + 服务端校验 `exp` | 仅下发过期 Cookie 清浏览器端，旧 Cookie 在 `exp` 前仍有效，无法撤销 | Cookie 内 `sub` 标识用户，Todo 按该用户过滤 |
+| Cookie + Session（v2，历史 tag） | Cookie 只存随机 Session ID，服务端内存 Session 保存用户身份 | 服务端 Session `expiresAt` 过期即移除；应用重启会话丢失 | 删除服务端会话并清 Cookie，旧 Cookie 立即失效 | Session 记录的 `userId` 作为当前用户，Todo 按该用户过滤 |
+| Token / JWT（v3，当前方案） | `Authorization: Bearer` 携带签名 JWT，服务端验签识别身份 | `exp`（默认 30 分钟）到期拒绝；前端收到 401 重新登录 | `jti` 加入内存撤销名单，当前 Token 立即失效（重启后名单清空）；页面清除 `localStorage` | Token 的 `sub` 作为当前用户，Todo 与资料操作均按该用户隔离 |
+
+> 三个版本中业务模块始终只依赖 `CurrentUser`，因此 Cookie/Session/Token 只改变 `auth` 模块内部的凭据传递与校验方式，不影响页面接口路径与用户数据隔离规则。页面当前使用 Token 方案，不依赖 Cookie。
 
 ### 数据库设计与 MySQL
 
@@ -291,7 +368,7 @@ mvn test
 
 测试通过 `@TestPropertySource`（单测/集成测试）和启动参数（`PersistenceRestartTest`）注入测试专用密钥，**运行测试不需要设置 `AUTH_TOKEN_SECRET` 环境变量**。
 
-当前共 93 个测试，全部通过（master / 最终 Token 方案）：
+当前共 105 个测试，全部通过（master / 最终 Token 方案），实际执行记录见 [docs/verification.md](docs/verification.md)：
 
 - `TokenAuthServiceTest`（16 个，可控 Clock + 真实 HS256 签名）：签发并可认证、过期拒绝、到期时刻边界拒绝、签名篡改拒绝、不同密钥签名拒绝、无签名/非法串拒绝、非 HS256 算法拒绝、错误 issuer 拒绝、缺 `exp` 拒绝、缺 `jti` 拒绝、非数字 `sub` 拒绝、已撤销 Token 拒绝、撤销非法 Token 无副作用、用户禁用/不存在拒绝、密钥过短启动失败
 - `UserServiceTest`（13 个，Mockito + 真实 BCrypt）：注册散列与默认值、重复用户名/邮箱、登录成功/密码错/不存在用户/禁用用户、资料更新与空更新、邮箱占用、改密旧密码错/同密码拒绝
@@ -302,6 +379,9 @@ mvn test
 - `UserRepositoryConstraintTest`（4 个）：重复 username/email 直接插入触发 `DuplicateKeyException`、仓储层唯一约束兜底转业务 409、`TransactionTemplate` 抛异常回滚
 - `PersistenceRestartTest`（1 个）：两次独立启动 Spring 上下文（模拟重启），写入的用户与 Todo 重启后可读出
 - `OpenApiDocsTest`（2 个，MockMvc）：`/v3/api-docs` 无需认证返回 OpenAPI 3 文档（含 `bearerAuth` 安全方案、公开接口不带全局鉴权、全部业务路径存在、`CurrentUser` 参数被隐藏）；`/swagger-ui/index.html` 可直接访问且 `/swagger-ui.html` 重定向到 UI
+- `StaticPageTest`（4 个，MockMvc）：`GET /` 无需登录 forward 到 `index.html`；`GET /index.html` 返回 200 且包含登录/注册/资料/改密/待办表单与脚本引用；CSS 静态资源可访问；JS 静态资源可访问且调用受保护接口并携带 Bearer 头
+- `TodoPersistenceFailureTest`（5 个，`@MockitoBean` 模拟 `TodoRepository` 抛出 `DataAccessResourceFailureException`）：创建/列表/详情/更新/删除数据库操作失败时接口返回 `500 INTERNAL_ERROR`，响应不泄露内部错误细节，且不产生脏数据、不覆盖原数据、不误删数据
+- `UserPersistenceFailureTest`（3 个，`@MockitoBean` 模拟 `UserRepository` 抛出 `DataAccessResourceFailureException`）：注册写库失败返回 500 且不创建用户；登录读库失败返回 500 且不返回 Token；修改密码写库失败返回 500 且库中 `password_hash` 保持原值
 - `GlobalExceptionHandlerTest`（1 个）：未知路径（如 `/favicon.ico`）返回 `404 NOT_FOUND` 而非 500
 - `Backend2ApplicationTests`（1 个）：上下文加载
 
@@ -309,10 +389,13 @@ mvn test
 
 阶段三历史实验版本（各自 tag）还包含对应方案的安全测试：`auth-v1-signed-cookie` 上的 `SignedCookieAuthServiceTest`（10 个，Cookie 篡改/过期/换密钥/缺声明等）与 `CsrfProtectionTest`（3 个，跨站 Origin 403、同源放行）；`auth-v2-session` 上的 `SessionAuthServiceTest`（8 个，会话过期/销毁/会话固定轮换等）与 `CsrfProtectionTest`。检出对应 tag 即可查看并运行。
 
-## API 文档
+## API 文档与验证记录
 
-- 静态文档：[docs/api.md](docs/api.md)
+- 网页页面：`http://localhost:8083/`（注册、登录、资料、改密、TodoList 操作）
+- 静态接口文档：[docs/api.md](docs/api.md)
 - 交互式文档（Swagger UI）：应用启动后访问 `http://localhost:8083/swagger-ui.html`（OpenAPI JSON：`/v3/api-docs`）
+- Apifox 接口定义与调试用例：[docs/apifox/README.md](docs/apifox/README.md)（`docs/apifox/openapi.json`、`docs/apifox/learn-backend.postman_collection.json`）
+- 验证记录：[docs/verification.md](docs/verification.md)（浏览器操作与错误提示、Apifox 调试用例执行结果、应用重启持久化、自动化测试结果）
 
 ## 设计文档
 
@@ -344,4 +427,7 @@ mvn test
 - 未引入完整 Spring Security，认证由自定义 `TokenAuthService` + `nimbus-jose-jwt` 实现；密码散列仅使用 `spring-security-crypto` 的 BCrypt
 - Swagger UI 与 `/v3/api-docs` 默认对所有环境开放且无需认证（方便本地调试与答辩演示）；生产环境应通过 `springdoc.api-docs.enabled=false`、`springdoc.swagger-ui.enabled=false` 关闭
 - Todo 列表暂无分页、过滤、排序参数（当前需求未要求）
-- 无应用 Dockerfile（仅 MySQL 使用 Compose）
+- 网页页面把 Access Token 存在 `localStorage`，若页面存在 XSS 漏洞 Token 可被脚本读取；当前为纯静态自用页面，未引入内容安全策略（CSP）与第三方脚本，生产环境应配合 CSP、HTTPS 或改用更安全的凭据存储策略
+- 网页页面只维护当前浏览器的一份登录态，不支持多账号同时登录、跨标签页登录态同步或 Refresh Token 无感刷新
+- `docs/apifox/learn-backend.postman_collection.json` 含“注册示例账号”和“修改密码”步骤：重复运行前需重置数据库（或修改环境变量中的示例用户名/邮箱/密码），且需按文件顺序执行
+- 未做 Docker 选学内容中的应用容器化：无应用 `Dockerfile`，仅使用 `compose.yaml` 启动 MySQL；本机启动/停止步骤见「本地启动」

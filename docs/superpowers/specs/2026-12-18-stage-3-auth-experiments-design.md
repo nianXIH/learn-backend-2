@@ -2,7 +2,7 @@
 
 - 日期：2026-12-18
 - 状态：已确认
-- 依据：《2-电商基础.md》第三阶段要求 + 总体设计 `docs/superpowers/specs/2026-12-18-backend2-design.md`
+- 依据：《2-电商基础.md》第三阶段要求（现行《2-后端基础.md》对 Cookie/Session/Token 的考察目标延续该内容）+ 总体设计 `docs/superpowers/specs/2026-12-18-backend2-design.md`
 
 ## 1. 目标与版本节奏
 

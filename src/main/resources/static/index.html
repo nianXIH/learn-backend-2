@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TodoList · 注册登录与待办管理</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<header class="topbar">
+    <div class="topbar-inner">
+        <div class="brand">
+            <span class="brand-mark">✓</span>
+            <div>
+                <h1>TodoList</h1>
+                <p class="brand-sub">数据库 · 网页登录 · 待办管理</p>
+            </div>
+        </div>
+        <div class="topbar-actions">
+            <span id="currentUserLabel" class="user-badge" hidden></span>
+            <button id="logoutBtn" type="button" class="btn btn-ghost" hidden>退出登录</button>
+            <a class="link-btn" href="/swagger-ui.html" target="_blank" rel="noopener">接口文档</a>
+        </div>
+    </div>
+</header>
+
+<main class="page">
+    <!-- 未登录：登录 / 注册 -->
+    <section id="authSection" class="auth-section">
+        <div class="auth-card">
+            <div class="auth-tabs" role="tablist">
+                <button id="tabLogin" type="button" class="auth-tab is-active" role="tab" aria-selected="true">登录</button>
+                <button id="tabRegister" type="button" class="auth-tab" role="tab" aria-selected="false">注册</button>
+            </div>
+
+            <form id="loginForm" class="form" novalidate>
+                <h2>登录账号</h2>
+                <p class="form-hint">登录成功后即可管理自己的待办事项。</p>
+                <label class="field">
+                    <span>用户名</span>
+                    <input id="loginUsername" name="username" type="text" autocomplete="username"
+                           placeholder="请输入用户名" required>
+                </label>
+                <label class="field">
+                    <span>密码</span>
+                    <input id="loginPassword" name="password" type="password" autocomplete="current-password"
+                           placeholder="请输入密码" required>
+                </label>
+                <p id="loginMessage" class="message" role="alert"></p>
+                <button type="submit" class="btn btn-primary btn-block">登录</button>
+            </form>
+
+            <form id="registerForm" class="form" hidden novalidate>
+                <h2>注册新账号</h2>
+                <p class="form-hint">用户名 3~50 位字母、数字或下划线；密码 8~72 位。</p>
+                <label class="field">
+                    <span>用户名</span>
+                    <input id="regUsername" name="username" type="text" autocomplete="username"
+                           minlength="3" maxlength="50" pattern="[A-Za-z0-9_]+"
+                           placeholder="例如 alice" required>
+                </label>
+                <label class="field">
+                    <span>邮箱</span>
+                    <input id="regEmail" name="email" type="email" autocomplete="email"
+                           maxlength="100" placeholder="例如 alice@example.com" required>
+                </label>
+                <label class="field">
+                    <span>密码</span>
+                    <input id="regPassword" name="password" type="password" autocomplete="new-password"
+                           minlength="8" maxlength="72" placeholder="8~72 位密码" required>
+                </label>
+                <label class="field">
+                    <span>昵称（可选）</span>
+                    <input id="regNickname" name="nickname" type="text" maxlength="50"
+                           placeholder="展示用昵称">
+                </label>
+                <p id="registerMessage" class="message" role="alert"></p>
+                <button type="submit" class="btn btn-primary btn-block">注册</button>
+            </form>
+        </div>
+    </section>
+
+    <!-- 已登录：个人信息 / 修改密码 / TodoList -->
+    <section id="appSection" class="app-section" hidden>
+        <div class="grid-two">
+            <article class="card">
+                <div class="card-head">
+                    <h2>我的资料</h2>
+                    <button id="refreshProfileBtn" type="button" class="btn btn-small btn-ghost">刷新</button>
+                </div>
+                <dl class="profile-list">
+                    <div><dt>用户名</dt><dd id="profileUsername">-</dd></div>
+                    <div><dt>邮箱</dt><dd id="profileEmail">-</dd></div>
+                    <div><dt>昵称</dt><dd id="profileNickname">-</dd></div>
+                    <div><dt>状态</dt><dd id="profileStatus">-</dd></div>
+                    <div><dt>注册时间</dt><dd id="profileCreatedAt">-</dd></div>
+                    <div><dt>更新时间</dt><dd id="profileUpdatedAt">-</dd></div>
+                </dl>
+                <form id="profileForm" class="form form-compact" novalidate>
+                    <h3>修改基本信息</h3>
+                    <label class="field">
+                        <span>邮箱</span>
+                        <input id="profileEmailInput" name="email" type="email" maxlength="100"
+                               autocomplete="email" placeholder="new@example.com" required>
+                    </label>
+                    <label class="field">
+                        <span>昵称</span>
+                        <input id="profileNicknameInput" name="nickname" type="text" maxlength="50"
+                               placeholder="最多 50 个字符">
+                    </label>
+                    <p id="profileMessage" class="message" role="alert"></p>
+                    <button type="submit" class="btn btn-primary">保存资料</button>
+                </form>
+            </article>
+
+            <article class="card">
+                <div class="card-head">
+                    <h2>修改密码</h2>
+                </div>
+                <form id="passwordForm" class="form form-compact" novalidate>
+                    <p class="form-hint">新密码需为 8~72 位，且不能与当前密码相同。</p>
+                    <label class="field">
+                        <span>当前密码</span>
+                        <input id="currentPassword" name="currentPassword" type="password"
+                               autocomplete="current-password" required>
+                    </label>
+                    <label class="field">
+                        <span>新密码</span>
+                        <input id="newPassword" name="newPassword" type="password"
+                               autocomplete="new-password" minlength="8" maxlength="72" required>
+                    </label>
+                    <p id="passwordMessage" class="message" role="alert"></p>
+                    <button type="submit" class="btn btn-primary">修改密码</button>
+                </form>
+            </article>
+        </div>
+
+        <article class="card todo-card">
+            <div class="card-head">
+                <h2>我的待办</h2>
+                <div class="card-actions">
+                    <span id="todoCount" class="count-badge">共 0 条</span>
+                    <button id="refreshTodosBtn" type="button" class="btn btn-small btn-ghost">刷新列表</button>
+                </div>
+            </div>
+
+            <form id="todoCreateForm" class="todo-create" novalidate>
+                <label class="field field-grow">
+                    <span>标题（必填，最多 100 字）</span>
+                    <input id="todoTitle" name="title" type="text" maxlength="100"
+                           placeholder="例如：买牛奶" required>
+                </label>
+                <label class="field field-grow">
+                    <span>内容（可选，最多 1000 字）</span>
+                    <input id="todoContent" name="content" type="text" maxlength="1000"
+                           placeholder="补充说明">
+                </label>
+                <button type="submit" class="btn btn-primary">创建待办</button>
+            </form>
+            <p id="todoMessage" class="message" role="alert"></p>
+
+            <div id="todoDetail" class="todo-detail" hidden>
+                <div class="card-head">
+                    <h3>待办详情</h3>
+                    <button id="closeDetailBtn" type="button" class="btn btn-small btn-ghost">关闭</button>
+                </div>
+                <dl id="todoDetailBody" class="profile-list"></dl>
+            </div>
+
+            <div id="todoList" class="todo-list"></div>
+            <p id="todoEmpty" class="empty-state" hidden>还没有待办，创建一个吧。</p>
+        </article>
+    </section>
+</main>
+
+<!-- 编辑待办弹窗 -->
+<dialog id="editDialog" class="dialog">
+    <form id="editForm" class="form form-compact" novalidate>
+        <h2>编辑待办</h2>
+        <label class="field">
+            <span>标题（必填）</span>
+            <input id="editTitle" name="title" type="text" maxlength="100" required>
+        </label>
+        <label class="field">
+            <span>内容</span>
+            <textarea id="editContent" name="content" rows="3" maxlength="1000"></textarea>
+        </label>
+        <label class="checkbox-field">
+            <input id="editCompleted" name="completed" type="checkbox">
+            <span>已完成</span>
+        </label>
+        <p id="editMessage" class="message" role="alert"></p>
+        <div class="dialog-actions">
+            <button id="editCancelBtn" type="button" class="btn btn-ghost">取消</button>
+            <button type="submit" class="btn btn-primary">保存修改</button>
+        </div>
+    </form>
+</dialog>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="/js/app.js"></script>
+</body>
+</html>

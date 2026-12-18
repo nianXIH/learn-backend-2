@@ -13,6 +13,8 @@
   - 退出登录后当前 Token 立即失效（加入服务端内存撤销名单）
   - 认证不依赖 Cookie，不使用 CSRF 校验；客户端应在每次请求显式附加 Header
 - Token 声明（最小化）：`sub`（用户 id）、`iss`（`backend2`）、`iat`、`exp`、`jti`（随机 UUID）；不包含密码、邮箱、昵称等敏感资料
+- 网页页面入口：应用启动后浏览器访问 `http://localhost:8083/`（静态文件位于 `src/main/resources/static/`，页面通过 `fetch` 调用下列 `/api/**` 接口并在 `Authorization` 请求头携带 Token；操作流程与错误提示验证见 [verification.md](verification.md)）
+- Apifox 可导入的接口定义与调试用例：`docs/apifox/openapi.json`、`docs/apifox/learn-backend.postman_collection.json`，导入与运行方式见 [apifox/README.md](apifox/README.md)
 
 ## 统一错误响应
 
@@ -49,7 +51,7 @@
 | `USERNAME_TAKEN` | 409 | 用户名已被注册（应用层查重 + 数据库唯一约束兜底） |
 | `EMAIL_TAKEN` | 409 | 邮箱已被注册/被其他用户使用（应用层查重 + 数据库唯一约束兜底） |
 | `USER_ALREADY_EXISTS` | 409 | 其他唯一约束冲突兜底 |
-| `INTERNAL_ERROR` | 500 | 服务器内部错误 |
+| `INTERNAL_ERROR` | 500 | 服务器内部错误（如数据库操作失败）；响应只返回通用信息，不泄露内部错误细节，详细原因仅记录服务端日志 |
 
 ## 数据对象
 

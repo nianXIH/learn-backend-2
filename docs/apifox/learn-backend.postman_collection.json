@@ -1,0 +1,806 @@
+{
+  "info": {
+    "_postman_id": "5f1c6f8e-1f5a-4a10-9c8e-7b2a9d3e6c01",
+    "name": "learn-backend 后端基础 · 账号与 TodoList（Apifox 可导入）",
+    "description": "配套 docs/apifox/openapi.json 使用。导入 Apifox 后按文件夹顺序调试：01 认证 → 02 用户信息 → 03 Todo → 04 越权访问 → 05 退出与登录失效。示例账号与密码均为占位值，不包含真实密码或有效 Token；accessToken 由登录请求后置脚本自动写入变量。",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      { "key": "token", "value": "{{accessToken}}", "type": "string" }
+    ]
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8083" },
+    { "key": "username", "value": "demo_user" },
+    { "key": "email", "value": "demo_user@example.com" },
+    { "key": "updatedEmail", "value": "demo_user_new@example.com" },
+    { "key": "password", "value": "ChangeMe123" },
+    { "key": "newPassword", "value": "ChangeMe456" },
+    { "key": "accessToken", "value": "" },
+    { "key": "todoId", "value": "" },
+    { "key": "otherUsername", "value": "demo_other" },
+    { "key": "otherEmail", "value": "demo_other@example.com" },
+    { "key": "otherAccessToken", "value": "" },
+    { "key": "user1TodoId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "01 认证",
+      "item": [
+        {
+          "name": "注册新账号",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"注册成功返回 201 且不回传密码散列\", function () {",
+                  "  pm.expect(pm.response.code).to.eql(201);",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.username).to.eql(pm.variables.get(\"username\"));",
+                  "  pm.expect(json).to.not.have.property(\"passwordHash\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "auth": { "type": "noauth" },
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{username}}\",\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\",\n  \"nickname\": \"示例用户\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/auth/register",
+            "description": "无需登录。预期 201 Created，返回 User 对象（不含密码散列）。首次运行前请确认示例账号不存在；重复运行请重置数据或修改变量。"
+          }
+        },
+        {
+          "name": "重复注册同名账号（应 409）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"重复注册返回 409 USERNAME_TAKEN\", function () {",
+                  "  pm.expect(pm.response.code).to.eql(409);",
+                  "  pm.expect(pm.response.json().code).to.eql(\"USERNAME_TAKEN\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "auth": { "type": "noauth" },
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{username}}\",\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\",\n  \"nickname\": \"示例用户\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/auth/register",
+            "description": "需先执行“注册新账号”。预期 409 Conflict，错误码 USERNAME_TAKEN。"
+          }
+        },
+        {
+          "name": "登录并保存 accessToken",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"登录成功返回 200 与 accessToken\", function () {",
+                  "  pm.expect(pm.response.code).to.eql(200);",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.tokenType).to.eql(\"Bearer\");",
+                  "  pm.expect(json.accessToken).to.be.a(\"string\").and.not.empty;",
+                  "});",
+                  "const loginBody = pm.response.json();",
+                  "try { pm.collectionVariables.set(\"accessToken\", loginBody.accessToken); } catch (e) {}",
+                  "try { pm.environment.set(\"accessToken\", loginBody.accessToken); } catch (e) {}"
+                ]
+              }
+            }
+          ],
+          "auth": { "type": "noauth" },
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{username}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/auth/login",
+            "description": "无需登录。预期 200 OK，响应体含 accessToken / tokenType / expiresIn / user，不设置 Cookie。后置脚本把 accessToken 写入集合变量，后续请求通过 Bearer Token 鉴权。"
+          }
+        },
+        {
+          "name": "错误密码登录（应 401）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"错误密码返回 401 INVALID_CREDENTIALS\", function () {",
+                  "  pm.expect(pm.response.code).to.eql(401);",
+                  "  pm.expect(pm.response.json().code).to.eql(\"INVALID_CREDENTIALS\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "auth": { "type": "noauth" },
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{username}}\",\n  \"password\": \"WrongPassword123\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/auth/login",
+            "description": "预期 401 Unauthorized，错误码 INVALID_CREDENTIALS；用户不存在与密码错误返回同一错误，不泄露账号是否存在。"
+          }
+        },
+        {
+          "name": "未登录访问受保护接口（应 401）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"未携带 Token 返回 401 UNAUTHORIZED\", function () {",
+                  "  pm.expect(pm.response.code).to.eql(401);",
+                  "  pm.expect(pm.response.json().code).to.eql(\"UNAUTHORIZED\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "auth": { "type": "noauth" },
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/todos",
+            "description": "不携带 Authorization 请求头访问受保护接口。预期 401 Unauthorized，错误码 UNAUTHORIZED。"
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 用户信息（需登录）",
+      "item": [
+        {
+          "name": "查询当前用户",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"查询当前用户返回 200 且不包含密码散列\", function () {",
+                  "  pm.expect(pm.response.code).to.eql(200);",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.username).to.eql(pm.variables.get(\"username\"));",
+                  "  pm.expect(json).to.not.have.property(\"passwordHash\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/users/me",
+            "description": "继承集合级 Bearer Token（{{accessToken}}）。预期 200 OK，返回当前登录用户 User 对象。"
+          }
+        },
+        {
+          "name": "修改当前用户资料",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"修改资料返回 200 并更新邮箱与昵称\", function () {",
+                  "  pm.expect(pm.response.code).to.eql(200);",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.email).to.eql(pm.variables.get(\"updatedEmail\"));",
+                  "  pm.expect(json.nickname).to.eql(\"示例用户-已修改\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{updatedEmail}}\",\n  \"nickname\": \"示例用户-已修改\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/users/me",
+            "description": "可只传 email / nickname 的任意子集。预期 200 OK，返回更新后的 User 对象；邮箱被他人占用时返回 409 EMAIL_TAKEN。"
+          }
+        },
+        {
+          "name": "修改密码",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"修改密码返回 204\", function () {",
+                  "  pm.expect(pm.response.code).to.eql(204);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"currentPassword\": \"{{password}}\",\n  \"newPassword\": \"{{newPassword}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/users/me/password",
+            "description": "预期 204 No Content。执行后示例账号密码变为 {{newPassword}}；再次运行整套用例前请重置数据或修改变量。当前密码错误返回 400 INVALID_CURRENT_PASSWORD，新旧密码相同返回 400 VALIDATION_ERROR。"
+          }
+        },
+        {
+          "name": "旧密码登录失败（应 401）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"改密后旧密码登录返回 401\", function () {",
+                  "  pm.expect(pm.response.code).to.eql(401);",
+                  "  pm.expect(pm.response.json().code).to.eql(\"INVALID_CREDENTIALS\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "auth": { "type": "noauth" },
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{username}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/auth/login",
+            "description": "需先执行“修改密码”。预期 401 Unauthorized，错误码 INVALID_CREDENTIALS。"
+          }
+        },
+        {
+          "name": "新密码登录成功并刷新 accessToken",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"新密码登录返回 200\", function () {",
+                  "  pm.expect(pm.response.code).to.eql(200);",
+                  "  pm.expect(pm.response.json().accessToken).to.be.a(\"string\").and.not.empty;",
+                  "});",
+                  "const newLogin = pm.response.json();",
+                  "try { pm.collectionVariables.set(\"accessToken\", newLogin.accessToken); } catch (e) {}",
+                  "try { pm.environment.set(\"accessToken\", newLogin.accessToken); } catch (e) {}"
+                ]
+              }
+            }
+          ],
+          "auth": { "type": "noauth" },
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{username}}\",\n  \"password\": \"{{newPassword}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/auth/login",
+            "description": "需先执行“修改密码”。预期 200 OK 并返回新 accessToken，脚本会更新集合变量 accessToken 供后续接口使用。"
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 Todo 正常操作与失败场景（需登录）",
+      "item": [
+        {
+          "name": "创建 Todo",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"创建 Todo 返回 201 且默认未完成\", function () {",
+                  "  pm.expect(pm.response.code).to.eql(201);",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.title).to.eql(\"买牛奶\");",
+                  "  pm.expect(json.completed).to.eql(false);",
+                  "  pm.expect(json.userId).to.be.a(\"number\");",
+                  "});",
+                  "const createdTodo = pm.response.json();",
+                  "try { pm.collectionVariables.set(\"todoId\", createdTodo.id); } catch (e) {}",
+                  "try { pm.environment.set(\"todoId\", createdTodo.id); } catch (e) {}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"买牛奶\",\n  \"content\": \"2 升装\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/todos",
+            "description": "预期 201 Created，返回 Todo 对象；userId 由服务端按当前登录用户写入，不接受请求体传入。后置脚本保存 todoId。"
+          }
+        },
+        {
+          "name": "查询 Todo 列表",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"列表返回 200 且包含刚创建的 Todo\", function () {",
+                  "  pm.expect(pm.response.code).to.eql(200);",
+                  "  const list = pm.response.json();",
+                  "  pm.expect(list).to.be.an(\"array\");",
+                  "  const targetId = Number(pm.variables.get(\"todoId\"));",
+                  "  pm.expect(list.some(function (item) { return item.id === targetId; })).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/todos",
+            "description": "预期 200 OK，仅返回当前用户的 Todo（按 id 升序）。"
+          }
+        },
+        {
+          "name": "查询 Todo 详情",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"详情返回 200 且 id 与标题匹配\", function () {",
+                  "  pm.expect(pm.response.code).to.eql(200);",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.id).to.eql(Number(pm.variables.get(\"todoId\")));",
+                  "  pm.expect(json.title).to.eql(\"买牛奶\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/todos/{{todoId}}",
+            "description": "预期 200 OK，返回 Todo 对象。"
+          }
+        },
+        {
+          "name": "更新 Todo（修改标题并标记完成）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"部分更新返回 200 且字段已生效\", function () {",
+                  "  pm.expect(pm.response.code).to.eql(200);",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.title).to.eql(\"买燕麦奶\");",
+                  "  pm.expect(json.completed).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"买燕麦奶\",\n  \"completed\": true\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/todos/{{todoId}}",
+            "description": "可只传 title / content / completed 的任意子集，至少一项。预期 200 OK，返回更新后的 Todo。"
+          }
+        },
+        {
+          "name": "非法参数创建 Todo（缺少标题，应 400）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"缺少 title 返回 400 VALIDATION_ERROR\", function () {",
+                  "  pm.expect(pm.response.code).to.eql(400);",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.code).to.eql(\"VALIDATION_ERROR\");",
+                  "  pm.expect(json.details).to.be.an(\"array\").and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"content\": \"没有标题\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/todos",
+            "description": "预期 400 Bad Request，错误码 VALIDATION_ERROR，details 中指出 title 字段错误。"
+          }
+        },
+        {
+          "name": "查询不存在的 Todo（应 404）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"不存在返回 404 TODO_NOT_FOUND\", function () {",
+                  "  pm.expect(pm.response.code).to.eql(404);",
+                  "  pm.expect(pm.response.json().code).to.eql(\"TODO_NOT_FOUND\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/todos/999999999",
+            "description": "预期 404 Not Found，错误码 TODO_NOT_FOUND。"
+          }
+        },
+        {
+          "name": "删除 Todo",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"删除返回 204\", function () {",
+                  "  pm.expect(pm.response.code).to.eql(204);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/api/todos/{{todoId}}",
+            "description": "预期 204 No Content（无响应体）。"
+          }
+        },
+        {
+          "name": "删除后再查应 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"已删除的 Todo 再查返回 404\", function () {",
+                  "  pm.expect(pm.response.code).to.eql(404);",
+                  "  pm.expect(pm.response.json().code).to.eql(\"TODO_NOT_FOUND\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/todos/{{todoId}}",
+            "description": "预期 404 Not Found，错误码 TODO_NOT_FOUND。"
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 越权访问（第二个用户操作第一个用户的数据）",
+      "item": [
+        {
+          "name": "注册第二个账号",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"注册第二个账号返回 201\", function () {",
+                  "  pm.expect(pm.response.code).to.eql(201);",
+                  "  pm.expect(pm.response.json().username).to.eql(pm.variables.get(\"otherUsername\"));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "auth": { "type": "noauth" },
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{otherUsername}}\",\n  \"email\": \"{{otherEmail}}\",\n  \"password\": \"{{password}}\",\n  \"nickname\": \"其他用户\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/auth/register",
+            "description": "用于验证用户数据隔离。预期 201 Created；重复运行请重置数据或修改变量。"
+          }
+        },
+        {
+          "name": "第二个账号登录并保存 otherAccessToken",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"第二个账号登录返回 200\", function () {",
+                  "  pm.expect(pm.response.code).to.eql(200);",
+                  "  pm.expect(pm.response.json().accessToken).to.be.a(\"string\").and.not.empty;",
+                  "});",
+                  "const otherLogin = pm.response.json();",
+                  "try { pm.collectionVariables.set(\"otherAccessToken\", otherLogin.accessToken); } catch (e) {}",
+                  "try { pm.environment.set(\"otherAccessToken\", otherLogin.accessToken); } catch (e) {}"
+                ]
+              }
+            }
+          ],
+          "auth": { "type": "noauth" },
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{otherUsername}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/auth/login",
+            "description": "预期 200 OK。后置脚本保存 otherAccessToken，不影响第一个用户的 accessToken。"
+          }
+        },
+        {
+          "name": "第一个用户创建一条 Todo",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"第一个用户创建 Todo 返回 201\", function () {",
+                  "  pm.expect(pm.response.code).to.eql(201);",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.title).to.eql(\"第一个用户的待办\");",
+                  "  try { pm.collectionVariables.set(\"user1TodoId\", json.id); } catch (e) {}",
+                  "  try { pm.environment.set(\"user1TodoId\", json.id); } catch (e) {}",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"第一个用户的待办\",\n  \"content\": \"仅本人可见\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/todos",
+            "description": "使用第一个用户的 {{accessToken}}。预期 201 Created，脚本保存 user1TodoId。"
+          }
+        },
+        {
+          "name": "其他用户查询该 Todo（应 404）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"越权查询返回 404 TODO_NOT_FOUND\", function () {",
+                  "  pm.expect(pm.response.code).to.eql(404);",
+                  "  pm.expect(pm.response.json().code).to.eql(\"TODO_NOT_FOUND\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "auth": {
+            "type": "bearer",
+            "bearer": [{ "key": "token", "value": "{{otherAccessToken}}", "type": "string" }]
+          },
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/todos/{{user1TodoId}}",
+            "description": "使用第二个用户的 Bearer Token 查询第一个用户的 Todo。预期 404 Not Found，错误码 TODO_NOT_FOUND（与不存在一致，不泄露资源是否存在）。"
+          }
+        },
+        {
+          "name": "其他用户修改该 Todo（应 404）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"越权修改返回 404 TODO_NOT_FOUND\", function () {",
+                  "  pm.expect(pm.response.code).to.eql(404);",
+                  "  pm.expect(pm.response.json().code).to.eql(\"TODO_NOT_FOUND\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "auth": {
+            "type": "bearer",
+            "bearer": [{ "key": "token", "value": "{{otherAccessToken}}", "type": "string" }]
+          },
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"越权修改\",\n  \"completed\": true\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/todos/{{user1TodoId}}",
+            "description": "预期 404 Not Found，错误码 TODO_NOT_FOUND；数据不被修改。"
+          }
+        },
+        {
+          "name": "其他用户删除该 Todo（应 404）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"越权删除返回 404 TODO_NOT_FOUND\", function () {",
+                  "  pm.expect(pm.response.code).to.eql(404);",
+                  "  pm.expect(pm.response.json().code).to.eql(\"TODO_NOT_FOUND\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "auth": {
+            "type": "bearer",
+            "bearer": [{ "key": "token", "value": "{{otherAccessToken}}", "type": "string" }]
+          },
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/api/todos/{{user1TodoId}}",
+            "description": "预期 404 Not Found，错误码 TODO_NOT_FOUND；数据不被删除。"
+          }
+        },
+        {
+          "name": "第一个用户确认数据未被修改",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"越权操作后原数据保持不变\", function () {",
+                  "  pm.expect(pm.response.code).to.eql(200);",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.title).to.eql(\"第一个用户的待办\");",
+                  "  pm.expect(json.completed).to.eql(false);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/todos/{{user1TodoId}}",
+            "description": "使用第一个用户自己的 Token 查询，预期 200 OK，title 与 completed 未被其他用户篡改。"
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 退出与登录失效（请最后执行）",
+      "item": [
+        {
+          "name": "退出登录",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"退出登录返回 204\", function () {",
+                  "  pm.expect(pm.response.code).to.eql(204);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/auth/logout",
+            "description": "使用当前 accessToken（第一个用户）。预期 204 No Content；服务端将该 Token 的 jti 加入撤销名单使其立即失效。"
+          }
+        },
+        {
+          "name": "退出后旧 Token 访问受保护接口（应 401）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"已撤销 Token 访问返回 401 UNAUTHORIZED\", function () {",
+                  "  pm.expect(pm.response.code).to.eql(401);",
+                  "  pm.expect(pm.response.json().code).to.eql(\"UNAUTHORIZED\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/todos",
+            "description": "仍携带退出前的 {{accessToken}}。预期 401 Unauthorized，错误码 UNAUTHORIZED，表示退出后需重新登录。"
+          }
+        }
+      ]
+    }
+  ]
+}
