@@ -170,12 +170,35 @@ function formatTime(value) {
 
 /* ========== 视图切换 ========== */
 
+/** 清空已登录区域的 DOM，避免退出、登录失效或切换账号后残留上一位用户的数据 */
+function resetAppDom() {
+    closeEditDialog();
+    closeTodoDetail();
+    $('todoList').innerHTML = '';
+    $('todoDetailBody').innerHTML = '';
+    $('todoCount').textContent = '共 0 条';
+    $('todoEmpty').hidden = true;
+    ['profileUsername', 'profileEmail', 'profileNickname', 'profileStatus',
+        'profileCreatedAt', 'profileUpdatedAt'].forEach((id) => {
+        $(id).textContent = '-';
+    });
+    $('currentUserLabel').textContent = '';
+    $('profileForm').reset();
+    $('passwordForm').reset();
+    $('todoCreateForm').reset();
+    $('editForm').reset();
+    setMessage($('profileMessage'), '', '');
+    setMessage($('passwordMessage'), '', '');
+    setMessage($('todoMessage'), '', '');
+    setMessage($('editMessage'), '', '');
+}
+
 function showAuthView() {
     $('authSection').hidden = false;
     $('appSection').hidden = true;
     $('logoutBtn').hidden = true;
     $('currentUserLabel').hidden = true;
-    closeTodoDetail();
+    resetAppDom();
 }
 
 function showAppView() {
@@ -443,14 +466,37 @@ async function refreshTodosQuietly() {
 
 /* ========== 事件绑定 ========== */
 
+/** 防止表单重复提交：提交进行中忽略再次触发并禁用提交按钮 */
+function bindFormSubmit(formId, handler) {
+    const form = $(formId);
+    form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        if (form.dataset.submitting === 'true') {
+            return;
+        }
+        form.dataset.submitting = 'true';
+        const submitButtons = Array.from(form.querySelectorAll('button[type="submit"]'));
+        submitButtons.forEach((button) => {
+            button.disabled = true;
+        });
+        try {
+            await handler(event, form);
+        } finally {
+            form.dataset.submitting = 'false';
+            submitButtons.forEach((button) => {
+                button.disabled = false;
+            });
+        }
+    });
+}
+
 function bindEvents() {
     // 登录 / 注册切换
     $('tabLogin').addEventListener('click', () => switchAuthTab('login'));
     $('tabRegister').addEventListener('click', () => switchAuthTab('register'));
 
     // 登录
-    $('loginForm').addEventListener('submit', async (event) => {
-        event.preventDefault();
+    bindFormSubmit('loginForm', async (event, form) => {
         setMessage($('loginMessage'), '', '');
         const username = $('loginUsername').value.trim();
         const password = $('loginPassword').value;
@@ -461,7 +507,7 @@ function bindEvents() {
                 auth: false
             });
             saveSession(loginData);
-            $('loginForm').reset();
+            form.reset();
             setMessage($('profileMessage'), '', '');
             setMessage($('passwordMessage'), '', '');
             setMessage($('todoMessage'), '', '');
@@ -481,8 +527,7 @@ function bindEvents() {
     });
 
     // 注册
-    $('registerForm').addEventListener('submit', async (event) => {
-        event.preventDefault();
+    bindFormSubmit('registerForm', async (event, form) => {
         setMessage($('registerMessage'), '', '');
         const username = $('regUsername').value.trim();
         const email = $('regEmail').value.trim();
@@ -499,7 +544,7 @@ function bindEvents() {
                 },
                 auth: false
             });
-            $('registerForm').reset();
+            form.reset();
             switchAuthTab('login');
             $('loginUsername').value = username;
             $('loginPassword').focus();
@@ -538,8 +583,7 @@ function bindEvents() {
     });
 
     // 修改基本信息
-    $('profileForm').addEventListener('submit', async (event) => {
-        event.preventDefault();
+    bindFormSubmit('profileForm', async () => {
         setMessage($('profileMessage'), '', '');
         const email = $('profileEmailInput').value.trim();
         const nickname = $('profileNicknameInput').value.trim();
@@ -568,8 +612,7 @@ function bindEvents() {
     });
 
     // 修改密码
-    $('passwordForm').addEventListener('submit', async (event) => {
-        event.preventDefault();
+    bindFormSubmit('passwordForm', async (event, form) => {
         setMessage($('passwordMessage'), '', '');
         const currentPassword = $('currentPassword').value;
         const newPassword = $('newPassword').value;
@@ -578,7 +621,7 @@ function bindEvents() {
                 method: 'PUT',
                 body: { currentPassword, newPassword }
             });
-            $('passwordForm').reset();
+            form.reset();
             setMessage($('passwordMessage'), 'success', '密码修改成功，旧密码已失效，下次登录请使用新密码');
             showToast('密码修改成功');
         } catch (err) {
@@ -590,8 +633,7 @@ function bindEvents() {
     });
 
     // 创建 Todo
-    $('todoCreateForm').addEventListener('submit', async (event) => {
-        event.preventDefault();
+    bindFormSubmit('todoCreateForm', async (event, form) => {
         setMessage($('todoMessage'), '', '');
         const title = $('todoTitle').value;
         const contentValue = $('todoContent').value;
@@ -600,7 +642,7 @@ function bindEvents() {
                 method: 'POST',
                 body: { title, content: contentValue ? contentValue : null }
             });
-            $('todoCreateForm').reset();
+            form.reset();
             setMessage($('todoMessage'), 'success', '创建待办成功');
             showToast('创建待办成功');
             await loadTodos();
@@ -653,8 +695,7 @@ function bindEvents() {
     $('closeDetailBtn').addEventListener('click', closeTodoDetail);
 
     // 编辑待办
-    $('editForm').addEventListener('submit', async (event) => {
-        event.preventDefault();
+    bindFormSubmit('editForm', async () => {
         if (state.editingTodoId === null) {
             return;
         }

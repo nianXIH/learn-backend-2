@@ -30,6 +30,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * 数据库操作失败时，Todo 接口必须返回 500 INTERNAL_ERROR，不能伪造成功，
  * 响应不得泄露底层异常细节，数据库中也不能留下错误数据。
+ *
+ * <p>说明：测试用 @MockitoBean 替换 TodoRepository 模拟数据库访问异常，Repository.save/delete 不会真正访问数据库，
+ * 因此测试中的 JDBC 断言用于确认失败路径没有额外写入或删除，并保留回归价值；
+ * 真实数据库约束异常与事务回滚由 UserRepositoryConstraintTest 验证。</p>
  */
 class TodoPersistenceFailureTest extends ApiTestSupport {
 

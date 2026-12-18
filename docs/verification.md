@@ -70,11 +70,24 @@ mvn spring-boot:run
 - `GET /js/app.js`：200，`text/javascript`，调用 `/api/auth/login`、`/api/todos` 等接口并携带 `Authorization: Bearer`
 - 以上静态资源均无需登录即可访问；受保护数据仅通过需要 Bearer Token 的 `/api/**` 接口提供
 
+### 2.4 修复项浏览器回归验证
+
+针对代码审查发现的页面清理与重复提交问题，在真实浏览器中重新验证：
+
+| 验证项 | 操作 | 实际结果 |
+|---|---|---|
+| 防重复提交 | 在创建待办表单同一事件循环内连续触发两次 `requestSubmit()` | 只创建 1 条待办（接口查询同标题数量为 1），提交期间提交按钮被禁用 |
+| 退出清理 | 用户 A 创建待办并打开编辑弹窗后点击退出 | 编辑弹窗关闭，待办列表与详情 DOM 清空，计数重置为「共 0 条」，资料字段、表单输入与右上角用户名标签均清空（首次验证发现编辑表单未重置，补上 `editForm.reset()` 后通过） |
+| 换账号隔离 | 用户 A 退出后注册并登录用户 B | 用户 B 页面不显示用户 A 的待办，初始列表为空 |
+| 401 清理 | 用户 B 打开编辑弹窗后使 Token 失效并提交修改 | 接口返回 401，页面回到登录页并提示「登录已失效或已退出，请重新登录」；编辑弹窗关闭，待办/资料 DOM 清空，提交按钮恢复可用，`localStorage` Token 已清除 |
+
+验证完成后已清理临时脚本与测试账号 `web_fix_a`、`web_fix_b`。
+
 ## 3. Apifox 接口调试验证
 
 提交物位于 `docs/apifox/`：
 
-- `openapi.json`：由运行中的应用 `GET /v3/api-docs` 直接导出的 OpenAPI 3.1 接口定义（7 个路径、12 个接口操作、Bearer 鉴权方案、请求/响应结构）
+- `openapi.json`：由运行中的应用 `GET /v3/api-docs` 直接导出的 OpenAPI 3.1 接口定义（7 个路径、11 个接口操作、Bearer 鉴权方案、请求/响应结构）
 - `learn-backend.postman_collection.json`：Postman Collection v2.1 格式的调试用例（5 个文件夹、27 个请求，含自动保存变量与后置断言）
 - `README.md`：导入步骤、变量说明、27 步顺序与预期结果、手动设置凭据方法
 
@@ -119,11 +132,12 @@ docker compose up -d   # 确保 MySQL 就绪
 mvn clean test
 ```
 
-结果：**105 个测试，全部通过（Failures: 0, Errors: 0, Skipped: 0）**，其中本轮新增 12 个：
+结果：**107 个测试，全部通过（Failures: 0, Errors: 0, Skipped: 0）**，其中本轮新增 14 个：
 
 - `StaticPageTest`（4 个）：`GET /` forward 到 `index.html`；`GET /index.html` 无需登录返回 200 且包含全部表单与脚本引用；CSS 静态资源 200；JS 静态资源 200 且调用受保护接口并携带 Bearer 头
 - `TodoPersistenceFailureTest`（5 个，`@MockitoBean` 模拟 Repository 抛出 `DataAccessResourceFailureException`）：创建/列表/详情/更新/删除数据库操作失败时返回 `500 INTERNAL_ERROR`，响应不泄露内部错误细节，创建失败不产生数据、更新失败保留原数据、删除失败不删除数据
-- `UserPersistenceFailureTest`（3 个）：注册数据库写失败返回 500 且不创建用户、登录数据库读失败返回 500 且不返回 Token、修改密码数据库写失败返回 500 且库中 `password_hash` 保持不变
+- `UserPersistenceFailureTest`（5 个）：注册数据库写失败返回 500 且不创建用户、登录数据库读失败返回 500 且不返回 Token、修改密码数据库写失败返回 500 且库中 `password_hash` 保持不变、查询当前用户数据库读失败返回 500、修改资料数据库写失败返回 500 且邮箱与昵称保持原值
+- 说明：`TodoPersistenceFailureTest` / `UserPersistenceFailureTest` 用 `@MockitoBean` 替换 Repository 模拟数据库访问异常，Repository 写方法不会真正访问数据库，JDBC 断言用于确认失败路径没有额外写入；真实数据库唯一约束与事务回滚由 `UserRepositoryConstraintTest` 覆盖
 
 原有 93 个测试（Todo CRUD、非法参数与不存在、注册/登录/退出/资料/改密、重复注册/错误密码/未登录、越权访问、Token 过期/篡改/撤销、数据库唯一约束与事务、重启持久化、OpenAPI 文档、静态错误路径等）继续全部通过，明细见 README「测试」一节。
 

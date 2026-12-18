@@ -6,7 +6,7 @@
 
 | 文件 | 内容 | Apifox 导入方式 |
 |---|---|---|
-| `openapi.json` | OpenAPI 3.1 接口定义（由应用 `/v3/api-docs` 导出，含全部 12 个接口、请求/响应结构、错误响应与 Bearer 鉴权方案） | 项目 → 导入数据 → OpenAPI/Swagger → 选择文件 |
+| `openapi.json` | OpenAPI 3.1 接口定义（由应用 `/v3/api-docs` 导出，含全部 11 个接口操作、请求/响应结构、错误响应与 Bearer 鉴权方案） | 项目 → 导入数据 → OpenAPI/Swagger → 选择文件 |
 | `learn-backend.postman_collection.json` | Postman Collection v2.1 格式的调试用例（5 个文件夹、27 个请求，含自动保存 Token、断言脚本与正常/未登录/越权场景） | 项目 → 导入数据 → Postman Collection → 选择文件 |
 
 > 说明：Apifox 原生支持导入 OpenAPI/Swagger 与 Postman Collection。若客户端版本对 Postman 后置脚本映射有差异，可按本文“手动设置登录凭据”方式调试，接口与断言逻辑不变。
@@ -85,5 +85,6 @@
 ## 注意
 
 - 所有密码、用户名、Token 均为占位/运行期变量，仓库内不保存真实密码或有效 Token。
+- `openapi.json` 描述请求/响应数据结构，带 JSON 示例的接口说明见 [docs/api.md](../api.md) 与 Swagger UI；本调试集合通过后置断言校验状态码、错误码与响应字段，不内嵌固定的响应示例。
 - Apifox 调试用于验证接口契约与异常场景，不能替代浏览器页面操作验证；浏览器验证记录见 [docs/verification.md](../verification.md)。
 - 接口字段与错误码的完整说明见 [docs/api.md](../api.md) 与交互式文档 `http://localhost:8083/swagger-ui.html`。

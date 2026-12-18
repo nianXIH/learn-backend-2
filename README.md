@@ -107,6 +107,8 @@ mvn spring-boot:run
 
 - 页面使用原生 HTML/CSS/JS，通过 `fetch` 调用 `/api/**` 接口；登录后将 `accessToken` 与过期时间保存在 `localStorage`，每个受保护请求显式携带 `Authorization: Bearer <accessToken>`
 - 页面操作结果通过提示条反馈，接口错误（`400/401/404/409/500`）以 `message（CODE）` 与校验详情展示，不隐藏失败
+- 各表单使用 `novalidate`，不依赖浏览器原生校验气泡：用户名格式、邮箱格式、密码长度等字段规则以后端 Bean Validation 为准，接口返回的 `details` 会展示在表单下方；前端只保留“邮箱和昵称至少填写一项”等必要提示
+- 表单提交期间会禁用提交按钮并忽略重复触发，避免双击产生重复待办或重复改密；退出、登录失效或切换账号时会清空已登录区域的 DOM 并关闭编辑弹窗，避免残留上一位用户的数据
 - Token 不放在 Cookie 中，不依赖浏览器自动携带，因此没有 CSRF 面；相关安全取舍见「已知问题」
 - 浏览器操作与错误提示的实际验证记录见 [docs/verification.md](docs/verification.md)
 
@@ -128,6 +130,7 @@ mvn spring-boot:run
 - `docs/apifox/openapi.json`：OpenAPI 3.1 接口定义（由 `/v3/api-docs` 导出）
 - `docs/apifox/learn-backend.postman_collection.json`：调试用例（5 个文件夹、27 个请求，覆盖正常/未登录/越权/重复注册/错误密码/改密/非法参数/不存在/退出后失效）
 - `docs/apifox/README.md`：文件说明、导入步骤、变量表、27 步执行顺序与预期结果、手动设置登录凭据方法
+- 响应示例：请求/响应数据结构见 `docs/apifox/openapi.json` 与 Swagger UI；带 JSON 示例的接口说明见 [docs/api.md](docs/api.md)；Postman 集合通过后置断言校验状态码、错误码与字段，不内嵌固定响应示例
 
 ### 7. 停止与清理
 
@@ -368,7 +371,7 @@ mvn test
 
 测试通过 `@TestPropertySource`（单测/集成测试）和启动参数（`PersistenceRestartTest`）注入测试专用密钥，**运行测试不需要设置 `AUTH_TOKEN_SECRET` 环境变量**。
 
-当前共 105 个测试，全部通过（master / 最终 Token 方案），实际执行记录见 [docs/verification.md](docs/verification.md)：
+当前共 107 个测试，全部通过（master / 最终 Token 方案），实际执行记录见 [docs/verification.md](docs/verification.md)：
 
 - `TokenAuthServiceTest`（16 个，可控 Clock + 真实 HS256 签名）：签发并可认证、过期拒绝、到期时刻边界拒绝、签名篡改拒绝、不同密钥签名拒绝、无签名/非法串拒绝、非 HS256 算法拒绝、错误 issuer 拒绝、缺 `exp` 拒绝、缺 `jti` 拒绝、非数字 `sub` 拒绝、已撤销 Token 拒绝、撤销非法 Token 无副作用、用户禁用/不存在拒绝、密钥过短启动失败
 - `UserServiceTest`（13 个，Mockito + 真实 BCrypt）：注册散列与默认值、重复用户名/邮箱、登录成功/密码错/不存在用户/禁用用户、资料更新与空更新、邮箱占用、改密旧密码错/同密码拒绝
@@ -381,7 +384,8 @@ mvn test
 - `OpenApiDocsTest`（2 个，MockMvc）：`/v3/api-docs` 无需认证返回 OpenAPI 3 文档（含 `bearerAuth` 安全方案、公开接口不带全局鉴权、全部业务路径存在、`CurrentUser` 参数被隐藏）；`/swagger-ui/index.html` 可直接访问且 `/swagger-ui.html` 重定向到 UI
 - `StaticPageTest`（4 个，MockMvc）：`GET /` 无需登录 forward 到 `index.html`；`GET /index.html` 返回 200 且包含登录/注册/资料/改密/待办表单与脚本引用；CSS 静态资源可访问；JS 静态资源可访问且调用受保护接口并携带 Bearer 头
 - `TodoPersistenceFailureTest`（5 个，`@MockitoBean` 模拟 `TodoRepository` 抛出 `DataAccessResourceFailureException`）：创建/列表/详情/更新/删除数据库操作失败时接口返回 `500 INTERNAL_ERROR`，响应不泄露内部错误细节，且不产生脏数据、不覆盖原数据、不误删数据
-- `UserPersistenceFailureTest`（3 个，`@MockitoBean` 模拟 `UserRepository` 抛出 `DataAccessResourceFailureException`）：注册写库失败返回 500 且不创建用户；登录读库失败返回 500 且不返回 Token；修改密码写库失败返回 500 且库中 `password_hash` 保持原值
+- `UserPersistenceFailureTest`（5 个，`@MockitoBean` 模拟 `UserRepository` 抛出 `DataAccessResourceFailureException`）：注册写库失败返回 500 且不创建用户；登录读库失败返回 500 且不返回 Token；修改密码写库失败返回 500 且库中 `password_hash` 保持原值；查询当前用户读库失败返回 500；修改资料写库失败返回 500 且邮箱、昵称保持原值
+- 说明：上述两个失败测试类用 `@MockitoBean` 替换 Repository 模拟数据库访问异常，Repository 写方法不会真正访问数据库，JDBC 断言用于确认失败路径没有额外写入；真实数据库唯一约束异常与 `TransactionTemplate` 事务回滚由 `UserRepositoryConstraintTest` 覆盖
 - `GlobalExceptionHandlerTest`（1 个）：未知路径（如 `/favicon.ico`）返回 `404 NOT_FOUND` 而非 500
 - `Backend2ApplicationTests`（1 个）：上下文加载
 
