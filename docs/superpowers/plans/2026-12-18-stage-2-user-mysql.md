@@ -6,7 +6,7 @@
 
 **Architecture:** Controller → Service → Repository 接口 → MyBatis-Plus 实现 → MySQL。认证：`SessionAuthService`（内存会话 Map） + HttpOnly Cookie + `CurrentUser` 参数解析器。Todo 只依赖 `common.security.CurrentUser`，不依赖 user 模块。
 
-**Tech Stack:** Spring Boot 3.5.16、MyBatis-Plus 3.5.19、Flyway、MySQL 8.0（Docker Compose 3307）、spring-security-crypto（BCrypt）、JUnit5/MockMvc/Mockito。
+**Tech Stack:** Spring Boot 3.5.16、MyBatis-Plus 3.5.19、Flyway、MySQL 8.0（Docker Compose 3308）、spring-security-crypto（BCrypt）、JUnit5/MockMvc/Mockito。
 
 **Spec:** `docs/superpowers/specs/2026-12-18-stage-2-user-mysql-design.md`
 
@@ -16,7 +16,7 @@
 - 密码只存 BCrypt 散列；日志不得记录明文密码/凭据
 - 所有 /api/todos/** 与 /api/users/me 必须登录（Cookie `SESSION_ID`）
 - 越权访问他人 Todo 统一 `404 TODO_NOT_FOUND`
-- 测试需 MySQL 已通过 `docker compose up -d` 启动（localhost:3307，库 backend2）
+- 测试需 MySQL 已通过 `docker compose up -d` 启动（localhost:3308，库 backend2）
 - 不 push 远程；保持本地分任务提交
 
 ---
@@ -31,8 +31,8 @@
 
 **Steps:**
 - [ ] pom 增加依赖：`com.baomidou:mybatis-plus-spring-boot3-starter:3.5.19`、`com.mysql:mysql-connector-j`(runtime)、`org.flywaydb:flyway-core`、`org.flywaydb:flyway-mysql`、`org.springframework.security:spring-security-crypto`
-- [ ] compose.yaml：`mysql:8.0@sha256:7dcddc01f13bab2f15cde676d44d01f61fc9f99fe7785e86196dfc07d358ae2b`，容器名 backend2-mysql，环境 `MYSQL_DATABASE=backend2 MYSQL_USER=backend2 MYSQL_PASSWORD=backend2_pass MYSQL_ROOT_PASSWORD=root_local_dev`，端口 `3307:3306`，卷 `backend2_mysql_data:/var/lib/mysql`，healthcheck（mysqladmin ping）
-- [ ] application.yml：datasource url `jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3307}/${DB_NAME:backend2}?sslMode=DISABLED&allowPublicKeyRetrieval=true&characterEncoding=utf8`，username/password 环境变量默认 backend2/backend2_pass；flyway enabled；mybatis-plus `map-underscore-to-camel-case: true`；`app.session`（ttl 30m, cookie-name SESSION_ID, cookie-secure false）；logging 对两个 mapper 包 debug 以观察 SQL
+- [ ] compose.yaml：`mysql:8.0@sha256:7dcddc01f13bab2f15cde676d44d01f61fc9f99fe7785e86196dfc07d358ae2b`，容器名 backend2-mysql，环境 `MYSQL_DATABASE=backend2 MYSQL_USER=backend2 MYSQL_PASSWORD=backend2_pass MYSQL_ROOT_PASSWORD=root_local_dev`，端口 `3308:3306`，卷 `backend2_mysql_data:/var/lib/mysql`，healthcheck（mysqladmin ping）
+- [ ] application.yml：datasource url `jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3308}/${DB_NAME:backend2}?sslMode=DISABLED&allowPublicKeyRetrieval=true&characterEncoding=utf8`，username/password 环境变量默认 backend2/backend2_pass；flyway enabled；mybatis-plus `map-underscore-to-camel-case: true`；`app.session`（ttl 30m, cookie-name SESSION_ID, cookie-secure false）；logging 对两个 mapper 包 debug 以观察 SQL
 - [ ] V1__init_schema.sql：建 users（uk_users_username/uk_users_email）与 todos（idx_todos_user_id、fk_todos_user）表，utf8mb4/InnoDB
 - [ ] `docker compose up -d` 并等待 healthy；`docker compose ps` 验证
 - [ ] `mvn -ntp test`（旧测试仍通过，Flyway 完成建表）

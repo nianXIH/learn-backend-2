@@ -1,6 +1,29 @@
 spring:
   application:
     name: backend2
+  datasource:
+    # 默认值为本地开发环境（对应 compose.yaml 中的本地开发凭据），其他环境用环境变量覆盖
+    url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3308}/${DB_NAME:backend2}?sslMode=DISABLED&allowPublicKeyRetrieval=true&characterEncoding=utf8
+    username: ${DB_USERNAME:backend2}
+    password: ${DB_PASSWORD:backend2_pass}
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+
+app:
+  session:
+    ttl: 30m
+    cookie-name: SESSION_ID
+    cookie-secure: false
 
 server:
   port: 8080
+
+logging:
+  level:
+    com.zzyl.backend2.user.mapper: debug
+    com.zzyl.backend2.todo.mapper: debug

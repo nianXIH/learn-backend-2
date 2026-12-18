@@ -15,7 +15,7 @@
 ## 2. 基础设施
 
 - 依赖：`mybatis-plus-spring-boot3-starter 3.5.19`、`mysql-connector-j`（runtime）、`flyway-core` + `flyway-mysql`、`spring-security-crypto`（仅 BCrypt）
-- `compose.yaml`：镜像固定为本地已验证 digest（MySQL 8.0.46），端口 `3307:3306`，库 `backend2`，本地开发凭据，命名数据卷，healthcheck
+- `compose.yaml`：镜像固定为本地已验证 digest（MySQL 8.0.46），端口 `3308:3306`，库 `backend2`，本地开发凭据，命名数据卷，healthcheck
 - 配置分离：`application.yml` 通过环境变量读取数据库配置（本地开发默认值），无生产凭据入库
 - 迁移脚本 `db/migration/V1__init_schema.sql`（Flyway 应用启动自动执行）
 
