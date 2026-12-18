@@ -247,12 +247,12 @@ class TodoControllerTest extends ApiTestSupport {
     }
 
     @Test
-    void logoutOnlyClearsCookieForStatelessSignedCookie() throws Exception {
+    void loggedOutSessionCannotAccessTodos() throws Exception {
         Cookie cookie = registerAndLogin("alice");
         mockMvc.perform(post("/api/auth/logout").cookie(cookie))
                 .andExpect(status().isNoContent());
-        // 签名 Cookie 无服务端会话，旧 Cookie 在过期前仍可访问
         mockMvc.perform(get("/api/todos").cookie(cookie))
-                .andExpect(status().isOk());
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
     }
 }

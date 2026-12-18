@@ -12,12 +12,12 @@ import org.springframework.web.method.support.ModelAndViewContainer;
 
 public class CurrentUserArgumentResolver implements HandlerMethodArgumentResolver {
 
-    private final SignedCookieAuthService authService;
-    private final AuthProperties authProperties;
+    private final SessionAuthService sessionAuthService;
+    private final SessionProperties sessionProperties;
 
-    public CurrentUserArgumentResolver(SignedCookieAuthService authService, AuthProperties authProperties) {
-        this.authService = authService;
-        this.authProperties = authProperties;
+    public CurrentUserArgumentResolver(SessionAuthService sessionAuthService, SessionProperties sessionProperties) {
+        this.sessionAuthService = sessionAuthService;
+        this.sessionProperties = sessionProperties;
     }
 
     @Override
@@ -29,10 +29,10 @@ public class CurrentUserArgumentResolver implements HandlerMethodArgumentResolve
     public Object resolveArgument(MethodParameter parameter, ModelAndViewContainer mavContainer,
                                   NativeWebRequest webRequest, WebDataBinderFactory binderFactory) {
         HttpServletRequest request = webRequest.getNativeRequest(HttpServletRequest.class);
-        String credential = request == null
+        String sessionId = request == null
                 ? null
-                : AuthCookies.extract(request, authProperties.getCookieName());
-        return authService.authenticate(credential)
+                : AuthCookies.extract(request, sessionProperties.getCookieName());
+        return sessionAuthService.authenticate(sessionId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED, "Authentication required"));
     }
 }

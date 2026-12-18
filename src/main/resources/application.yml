@@ -15,11 +15,9 @@ mybatis-plus:
     map-underscore-to-camel-case: true
 
 app:
-  auth:
-    # 签名 Cookie 的 HMAC 密钥（至少 32 字节），必须通过环境变量提供，不提交到仓库
-    secret: ${AUTH_SECRET}
+  session:
     ttl: 30m
-    cookie-name: AUTH_COOKIE
+    cookie-name: SESSION_ID
     cookie-secure: false
 
 server:

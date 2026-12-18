@@ -4,10 +4,12 @@ import com.zzyl.backend2.support.ApiTestSupport;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MvcResult;
 
 import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItems;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -57,7 +59,7 @@ class AuthControllerTest extends ApiTestSupport {
     }
 
     @Test
-    void loginReturnsUserAndSetsSignedHttpOnlyCookie() throws Exception {
+    void loginReturnsUserAndSetsHttpOnlySessionCookie() throws Exception {
         performRegister("alice", "alice@example.com", "password123", "Alice")
                 .andExpect(status().isCreated());
         mockMvc.perform(post("/api/auth/login")
@@ -67,7 +69,7 @@ class AuthControllerTest extends ApiTestSupport {
                 .andExpect(jsonPath("$.username").value("alice"))
                 .andExpect(jsonPath("$.passwordHash").doesNotExist())
                 .andExpect(header().string("Set-Cookie", allOf(
-                        containsString("AUTH_COOKIE="),
+                        containsString("SESSION_ID="),
                         containsString("HttpOnly"),
                         containsString("SameSite=Strict"),
                         containsString("Path=/"),
@@ -106,18 +108,18 @@ class AuthControllerTest extends ApiTestSupport {
     }
 
     @Test
-    void logoutClearsCookieButStatelessCredentialRemainsValidUntilExpiry() throws Exception {
+    void logoutInvalidatesSession() throws Exception {
         Cookie cookie = registerAndLogin("alice");
         mockMvc.perform(get("/api/users/me").cookie(cookie))
                 .andExpect(status().isOk());
         mockMvc.perform(post("/api/auth/logout").cookie(cookie))
                 .andExpect(status().isNoContent())
                 .andExpect(header().string("Set-Cookie", allOf(
-                        containsString("AUTH_COOKIE="),
+                        containsString("SESSION_ID="),
                         containsString("Max-Age=0"))));
-        // 签名 Cookie 无服务端状态，旧凭据在过期前仍然有效——这是该方案的已知撤销限制
         mockMvc.perform(get("/api/users/me").cookie(cookie))
-                .andExpect(status().isOk());
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
     }
 
     @Test
@@ -134,32 +136,57 @@ class AuthControllerTest extends ApiTestSupport {
     }
 
     @Test
-    void protectedEndpointWithInvalidCookieReturns401() throws Exception {
-        mockMvc.perform(get("/api/users/me").cookie(new Cookie("AUTH_COOKIE", "not-a-valid-credential")))
+    void protectedEndpointWithUnknownSessionReturns401() throws Exception {
+        mockMvc.perform(get("/api/users/me").cookie(new Cookie("SESSION_ID", "unknown-session")))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
     }
 
     @Test
-    void tamperedCookieIsRejected() throws Exception {
+    void tamperedSessionCookieIsRejected() throws Exception {
         Cookie cookie = registerAndLogin("alice");
-        String[] parts = cookie.getValue().split("\\.");
-        String signature = parts[2];
-        char original = signature.charAt(5);
-        char replacement = original == 'A' ? 'B' : 'A';
-        String tampered = parts[0] + "." + parts[1] + "."
-                + signature.substring(0, 5) + replacement + signature.substring(6);
-        mockMvc.perform(get("/api/users/me").cookie(new Cookie("AUTH_COOKIE", tampered)))
+        String value = cookie.getValue();
+        char first = value.charAt(0);
+        char replacement = first == 'A' ? 'B' : 'A';
+        String tampered = replacement + value.substring(1);
+        mockMvc.perform(get("/api/users/me").cookie(new Cookie("SESSION_ID", tampered)))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
     }
 
     @Test
-    void forgedUnsignedCookieIsRejected() throws Exception {
-        // alg=none 的未签名 JWT，试图伪造 sub=1
-        String unsigned = "eyJhbGciOiJub25lIn0.eyJzdWIiOiIxIn0.";
-        mockMvc.perform(get("/api/users/me").cookie(new Cookie("AUTH_COOKIE", unsigned)))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+    void loginIssuesFreshSessionIdAndInvalidatesPreExistingOne() throws Exception {
+        performRegister("alice", "alice@example.com", "password123", null)
+                .andExpect(status().isCreated());
+        String fixedSessionId = "attacker-fixed-session-id";
+        MvcResult result = mockMvc.perform(post("/api/auth/login")
+                        .cookie(new Cookie("SESSION_ID", fixedSessionId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"alice\",\"password\":\"password123\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        Cookie newCookie = extractAuthCookie(result);
+        assertNotEquals(fixedSessionId, newCookie.getValue());
+        mockMvc.perform(get("/api/users/me").cookie(new Cookie("SESSION_ID", fixedSessionId)))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/users/me").cookie(newCookie))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void loginRotatesSessionIdForExistingSession() throws Exception {
+        Cookie firstSession = registerAndLogin("alice");
+        MvcResult result = mockMvc.perform(post("/api/auth/login")
+                        .cookie(firstSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"alice\",\"password\":\"password123\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        Cookie secondSession = extractAuthCookie(result);
+        assertNotEquals(firstSession.getValue(), secondSession.getValue());
+        mockMvc.perform(get("/api/users/me").cookie(firstSession))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/users/me").cookie(secondSession))
+                .andExpect(status().isOk());
     }
 }
