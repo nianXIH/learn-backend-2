@@ -2,7 +2,7 @@
 
 - 日期：2026-12-18
 - 状态：已确认
-- 依据：《2-电商基础.md》第二阶段要求（现行《2-后端基础.md》的数据库、TodoList 与网页登录要求延续该内容）+ 总体设计 `docs/superpowers/specs/2026-12-18-backend2-design.md`
+- 依据：《2-后端基础.md》的数据库、TodoList 与网页登录要求 + 总体设计 `docs/superpowers/specs/2026-12-18-backend2-design.md`
 
 ## 1. 范围
 
