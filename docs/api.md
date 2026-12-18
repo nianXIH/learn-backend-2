@@ -2,9 +2,10 @@
 
 ## 基础信息
 
-- Base URL：`http://localhost:8080`
+- Base URL：`http://localhost:8083`
 - 请求/响应格式：`application/json`
 - 时间字段：ISO-8601 UTC，例如 `2026-12-18T06:30:00Z`
+- 交互式文档（Swagger UI）：应用启动后访问 `http://localhost:8083/swagger-ui.html`（自动跳转到 `/swagger-ui/index.html`），OpenAPI JSON 位于 `http://localhost:8083/v3/api-docs`；登录获取 `accessToken` 后点击页面右上角 **Authorize** 填入即可在线调试需登录接口
 - 认证方式（JWT Access Token，最终方案）：
   - 调用 `POST /api/auth/login` 成功后，响应体返回 `accessToken`（HS256 签名 JWT，默认有效期 30 分钟），**不设置 Cookie**
   - 需要登录的接口在请求头携带：`Authorization: Bearer <accessToken>`
@@ -43,6 +44,7 @@
 | `UNAUTHORIZED` | 401 | 未携带 Token、Token 格式错误/签名无效/已过期/已被撤销、用户被禁用或已不存在 |
 | `INVALID_CREDENTIALS` | 401 | 登录时用户名不存在或密码错误（统一返回，不区分账号是否存在） |
 | `ACCOUNT_DISABLED` | 401 | 登录凭证正确但账户被禁用 |
+| `NOT_FOUND` | 404 | 请求的路径/静态资源不存在（如浏览器自动请求的 `/favicon.ico` 或任何未定义路由） |
 | `TODO_NOT_FOUND` | 404 | 指定 id 的 Todo 不存在，或不属于当前登录用户（越权访问不泄露资源是否存在） |
 | `USERNAME_TAKEN` | 409 | 用户名已被注册（应用层查重 + 数据库唯一约束兜底） |
 | `EMAIL_TAKEN` | 409 | 邮箱已被注册/被其他用户使用（应用层查重 + 数据库唯一约束兜底） |
@@ -343,51 +345,51 @@ Authorization: Bearer eyJhbGciOiJIUzI1NiJ9....
 
 ```bash
 # 注册
-curl -i -X POST http://localhost:8080/api/auth/register \
+curl -i -X POST http://localhost:8083/api/auth/register \
   -H "Content-Type: application/json" \
   -d "{\"username\":\"alice\",\"email\":\"alice@example.com\",\"password\":\"password123\",\"nickname\":\"Alice\"}"
 
 # 登录并提取 accessToken（需要 jq；也可直接看响应体，手动复制 accessToken）
-TOKEN=$(curl -s -X POST http://localhost:8080/api/auth/login \
+TOKEN=$(curl -s -X POST http://localhost:8083/api/auth/login \
   -H "Content-Type: application/json" \
   -d "{\"username\":\"alice\",\"password\":\"password123\"}" | jq -r .accessToken)
 
 # 查询当前用户
-curl -i -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/users/me
+curl -i -H "Authorization: Bearer $TOKEN" http://localhost:8083/api/users/me
 
 # 修改资料
-curl -i -X PATCH http://localhost:8080/api/users/me \
+curl -i -X PATCH http://localhost:8083/api/users/me \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"nickname\":\"NewName\"}"
 
 # 修改密码
-curl -i -X PUT http://localhost:8080/api/users/me/password \
+curl -i -X PUT http://localhost:8083/api/users/me/password \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"currentPassword\":\"password123\",\"newPassword\":\"newPassword123\"}"
 
 # 创建 Todo
-curl -i -X POST http://localhost:8080/api/todos \
+curl -i -X POST http://localhost:8083/api/todos \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"title\":\"Buy milk\",\"content\":\"2 liters\"}"
 
 # 列表
-curl -i -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/todos
+curl -i -H "Authorization: Bearer $TOKEN" http://localhost:8083/api/todos
 
 # 详情
-curl -i -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/todos/1
+curl -i -H "Authorization: Bearer $TOKEN" http://localhost:8083/api/todos/1
 
 # 更新
-curl -i -X PATCH http://localhost:8080/api/todos/1 \
+curl -i -X PATCH http://localhost:8083/api/todos/1 \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"completed\":true}"
 
 # 删除
-curl -i -X DELETE -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/todos/1
+curl -i -X DELETE -H "Authorization: Bearer $TOKEN" http://localhost:8083/api/todos/1
 
 # 退出登录（撤销当前 Token）
-curl -i -X POST -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/auth/logout
+curl -i -X POST -H "Authorization: Bearer $TOKEN" http://localhost:8083/api/auth/logout
 ```

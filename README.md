@@ -11,6 +11,7 @@
   - [x] 版本二：Cookie + Session — tag `auth-v2-session`
   - [x] 版本三：Token（JWT）— tag `auth-v3-token`
   - [x] 最终选型：Token（JWT + Bearer）— tag `stage-3-auth-final`
+- [x] Bonus：交互式 API 文档（springdoc-openapi + Swagger UI）
 
 ## 环境要求
 
@@ -31,6 +32,7 @@
 | 数据库迁移 | Flyway | `db/migration/V1__init_schema.sql`，应用启动自动执行 |
 | 密码散列 | `spring-security-crypto`（BCrypt） | 仅引入加密模块，未引入完整 Spring Security |
 | Token 签发与验签 | `com.nimbusds:nimbus-jose-jwt:10.11.1` | 成熟 JOSE/JWT 库；HS256 签名与验签，不自行实现加密算法 |
+| 交互式 API 文档 | `org.springdoc:springdoc-openapi-starter-webmvc-ui:2.10.2` | 自动生成 OpenAPI 3 文档并提供 Swagger UI；Controller 注解补充接口说明 |
 
 ## 本地启动
 
@@ -70,7 +72,7 @@ export AUTH_TOKEN_SECRET="dev-only-secret-change-me-0123456789abcdef"
 mvn spring-boot:run
 ```
 
-服务默认监听 `http://localhost:8080`，启动时 Flyway 自动执行数据库迁移建表。
+服务默认监听 `http://localhost:8083`，启动时 Flyway 自动执行数据库迁移建表。
 
 数据库连接可通过环境变量覆盖（默认值为本地开发配置）：
 
@@ -90,7 +92,18 @@ mvn spring-boot:run
 | `app.auth.token.issuer` | — | `backend2` | JWT `iss` 声明，校验时必须匹配 |
 | `app.auth.token.ttl` | — | `30m` | Access Token 有效期（秒数通过登录响应 `expiresIn` 返回） |
 
-### 4. 停止与清理
+### 4. 交互式 API 文档（Swagger UI）
+
+应用启动后（需先设置 `AUTH_TOKEN_SECRET`）可直接访问：
+
+- Swagger UI：`http://localhost:8083/swagger-ui.html`（自动跳转到 `/swagger-ui/index.html`）
+- OpenAPI JSON：`http://localhost:8083/v3/api-docs`（YAML：`/v3/api-docs.yaml`）
+
+使用方式：先调用 `POST /api/auth/login` 获取 `accessToken`，点击页面右上角 **Authorize** 粘贴 Token（无需手写 `Bearer ` 前缀），之后所有需登录接口都会自动携带 `Authorization: Bearer` 请求头，可在页面上直接点击 **Try it out** 调试；注册与登录接口已标注为无需认证。
+
+说明：Swagger 文档中的全局 `bearerAuth` 仅用于让页面携带请求头，实际鉴权仍由服务端 `CurrentUserArgumentResolver` 校验 JWT 完成；自定义 `CurrentUser` 参数通过 `@Parameter(hidden = true)` 隐藏，不会出现在接口参数列表中。文档端点默认开启，生产环境可通过 `springdoc.api-docs.enabled=false`、`springdoc.swagger-ui.enabled=false` 关闭。
+
+### 5. 停止与清理
 
 ```bash
 docker compose down       # 停止并移除 MySQL 容器，保留数据卷
@@ -104,11 +117,13 @@ docker compose down -v    # 连同数据卷一起删除（清空全部数据，�
 ```text
 src/main/java/com/zzyl/backend2
 ├── Backend2Application.java          # 启动类
-├── common/                           # 通用错误处理与安全上下文
+├── common/                           # 通用错误处理、OpenAPI 配置与安全上下文
 │   ├── ErrorCode.java                # 错误码与 HTTP 状态码映射
 │   ├── BusinessException.java        # 业务异常
 │   ├── ErrorResponse.java            # 统一错误响应体
 │   ├── GlobalExceptionHandler.java   # @RestControllerAdvice 统一异常处理
+│   ├── config/
+│   │   └── OpenApiConfig.java        # OpenAPI 基本信息与全局 Bearer JWT 安全方案
 │   └── security/
 │       └── CurrentUser.java          # 当前登录用户上下文（record Long id）
 ├── auth/                             # 认证模块：Token 签发/验签、参数解析、认证接口
@@ -276,7 +291,7 @@ mvn test
 
 测试通过 `@TestPropertySource`（单测/集成测试）和启动参数（`PersistenceRestartTest`）注入测试专用密钥，**运行测试不需要设置 `AUTH_TOKEN_SECRET` 环境变量**。
 
-当前共 90 个测试，全部通过（master / 最终 Token 方案）：
+当前共 93 个测试，全部通过（master / 最终 Token 方案）：
 
 - `TokenAuthServiceTest`（16 个，可控 Clock + 真实 HS256 签名）：签发并可认证、过期拒绝、到期时刻边界拒绝、签名篡改拒绝、不同密钥签名拒绝、无签名/非法串拒绝、非 HS256 算法拒绝、错误 issuer 拒绝、缺 `exp` 拒绝、缺 `jti` 拒绝、非数字 `sub` 拒绝、已撤销 Token 拒绝、撤销非法 Token 无副作用、用户禁用/不存在拒绝、密钥过短启动失败
 - `UserServiceTest`（13 个，Mockito + 真实 BCrypt）：注册散列与默认值、重复用户名/邮箱、登录成功/密码错/不存在用户/禁用用户、资料更新与空更新、邮箱占用、改密旧密码错/同密码拒绝
@@ -286,6 +301,8 @@ mvn test
 - `TodoControllerTest`（18 个）：未登录 401、登录后 CRUD、列表隔离、越权 GET/PATCH/DELETE 均 404 且数据不被修改/删除、退出后旧 Token 401、原有错误路径
 - `UserRepositoryConstraintTest`（4 个）：重复 username/email 直接插入触发 `DuplicateKeyException`、仓储层唯一约束兜底转业务 409、`TransactionTemplate` 抛异常回滚
 - `PersistenceRestartTest`（1 个）：两次独立启动 Spring 上下文（模拟重启），写入的用户与 Todo 重启后可读出
+- `OpenApiDocsTest`（2 个，MockMvc）：`/v3/api-docs` 无需认证返回 OpenAPI 3 文档（含 `bearerAuth` 安全方案、公开接口不带全局鉴权、全部业务路径存在、`CurrentUser` 参数被隐藏）；`/swagger-ui/index.html` 可直接访问且 `/swagger-ui.html` 重定向到 UI
+- `GlobalExceptionHandlerTest`（1 个）：未知路径（如 `/favicon.ico`）返回 `404 NOT_FOUND` 而非 500
 - `Backend2ApplicationTests`（1 个）：上下文加载
 
 集成测试每个用例前清空 `todos` 与 `users` 表，依赖本地 Compose MySQL（`localhost:3308`）。
@@ -294,7 +311,8 @@ mvn test
 
 ## API 文档
 
-见 [docs/api.md](docs/api.md)。
+- 静态文档：[docs/api.md](docs/api.md)
+- 交互式文档（Swagger UI）：应用启动后访问 `http://localhost:8083/swagger-ui.html`（OpenAPI JSON：`/v3/api-docs`）
 
 ## 设计文档
 
@@ -324,5 +342,6 @@ mvn test
 - 登录接口暂无失败次数限制、限速或账号锁定（Bonus），存在被暴力尝试的风险
 - 本地开发数据库凭据写在 `compose.yaml` 与 `application.yml` 默认值中，仅用于本地；Token 密钥 `AUTH_TOKEN_SECRET` 必须通过环境变量注入，仓库中不含真实密钥
 - 未引入完整 Spring Security，认证由自定义 `TokenAuthService` + `nimbus-jose-jwt` 实现；密码散列仅使用 `spring-security-crypto` 的 BCrypt
+- Swagger UI 与 `/v3/api-docs` 默认对所有环境开放且无需认证（方便本地调试与答辩演示）；生产环境应通过 `springdoc.api-docs.enabled=false`、`springdoc.swagger-ui.enabled=false` 关闭
 - Todo 列表暂无分页、过滤、排序参数（当前需求未要求）
 - 无应用 Dockerfile（仅 MySQL 使用 Compose）
