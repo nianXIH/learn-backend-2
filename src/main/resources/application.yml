@@ -15,10 +15,12 @@ mybatis-plus:
     map-underscore-to-camel-case: true
 
 app:
-  session:
-    ttl: 30m
-    cookie-name: SESSION_ID
-    cookie-secure: false
+  auth:
+    token:
+      # Access Token 的 HMAC 密钥（至少 32 字节），必须通过环境变量提供，不提交到仓库
+      secret: ${AUTH_TOKEN_SECRET}
+      issuer: backend2
+      ttl: 30m
 
 server:
   port: 8080

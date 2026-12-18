@@ -1,7 +1,6 @@
 package com.zzyl.backend2.todo.controller;
 
 import com.zzyl.backend2.support.ApiTestSupport;
-import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MvcResult;
@@ -19,14 +18,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 class TodoControllerTest extends ApiTestSupport {
 
-    private long createTodo(Cookie cookie, String title, String content) throws Exception {
+    private long createTodo(String token, String title, String content) throws Exception {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("title", title);
         if (content != null) {
             payload.put("content", content);
         }
         MvcResult result = mockMvc.perform(post("/api/todos")
-                        .cookie(cookie)
+                        .header("Authorization", bearer(token))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(payload)))
                 .andExpect(status().isCreated())
@@ -34,8 +33,8 @@ class TodoControllerTest extends ApiTestSupport {
         return objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asLong();
     }
 
-    private long userId(Cookie cookie) throws Exception {
-        MvcResult result = mockMvc.perform(get("/api/users/me").cookie(cookie))
+    private long userId(String token) throws Exception {
+        MvcResult result = mockMvc.perform(get("/api/users/me").header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
                 .andReturn();
         return objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asLong();
@@ -55,10 +54,10 @@ class TodoControllerTest extends ApiTestSupport {
 
     @Test
     void createTodoReturnsCreatedForCurrentUser() throws Exception {
-        Cookie cookie = registerAndLogin("alice");
-        long aliceId = userId(cookie);
+        String token = registerAndLogin("alice");
+        long aliceId = userId(token);
         mockMvc.perform(post("/api/todos")
-                        .cookie(cookie)
+                        .header("Authorization", bearer(token))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"title\":\"Buy milk\",\"content\":\"2 liters\"}"))
                 .andExpect(status().isCreated())
@@ -73,9 +72,9 @@ class TodoControllerTest extends ApiTestSupport {
 
     @Test
     void createTodoWithoutTitleReturns400() throws Exception {
-        Cookie cookie = registerAndLogin("alice");
+        String token = registerAndLogin("alice");
         mockMvc.perform(post("/api/todos")
-                        .cookie(cookie)
+                        .header("Authorization", bearer(token))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"content\":\"no title\"}"))
                 .andExpect(status().isBadRequest())
@@ -85,10 +84,10 @@ class TodoControllerTest extends ApiTestSupport {
 
     @Test
     void createTodoWithTooLongTitleReturns400() throws Exception {
-        Cookie cookie = registerAndLogin("alice");
+        String token = registerAndLogin("alice");
         String longTitle = "a".repeat(101);
         mockMvc.perform(post("/api/todos")
-                        .cookie(cookie)
+                        .header("Authorization", bearer(token))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"title\":\"" + longTitle + "\"}"))
                 .andExpect(status().isBadRequest())
@@ -97,9 +96,9 @@ class TodoControllerTest extends ApiTestSupport {
 
     @Test
     void createTodoWithMalformedJsonReturns400() throws Exception {
-        Cookie cookie = registerAndLogin("alice");
+        String token = registerAndLogin("alice");
         mockMvc.perform(post("/api/todos")
-                        .cookie(cookie)
+                        .header("Authorization", bearer(token))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{bad json"))
                 .andExpect(status().isBadRequest())
@@ -108,18 +107,18 @@ class TodoControllerTest extends ApiTestSupport {
 
     @Test
     void listTodosReturnsOnlyCurrentUsersTodos() throws Exception {
-        Cookie alice = registerAndLogin("alice");
+        String alice = registerAndLogin("alice");
         createTodo(alice, "alice-first", "c1");
         createTodo(alice, "alice-second", "c2");
-        Cookie bob = registerAndLogin("bob");
+        String bob = registerAndLogin("bob");
         createTodo(bob, "bob-only", "c3");
 
-        mockMvc.perform(get("/api/todos").cookie(alice))
+        mockMvc.perform(get("/api/todos").header("Authorization", bearer(alice)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(2)))
                 .andExpect(jsonPath("$[0].title").value("alice-first"))
                 .andExpect(jsonPath("$[1].title").value("alice-second"));
-        mockMvc.perform(get("/api/todos").cookie(bob))
+        mockMvc.perform(get("/api/todos").header("Authorization", bearer(bob)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(1)))
                 .andExpect(jsonPath("$[0].title").value("bob-only"));
@@ -127,9 +126,9 @@ class TodoControllerTest extends ApiTestSupport {
 
     @Test
     void getTodoByIdReturnsTodo() throws Exception {
-        Cookie cookie = registerAndLogin("alice");
-        long id = createTodo(cookie, "detail", "content");
-        mockMvc.perform(get("/api/todos/{id}", id).cookie(cookie))
+        String token = registerAndLogin("alice");
+        long id = createTodo(token, "detail", "content");
+        mockMvc.perform(get("/api/todos/{id}", id).header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(id))
                 .andExpect(jsonPath("$.title").value("detail"));
@@ -137,38 +136,38 @@ class TodoControllerTest extends ApiTestSupport {
 
     @Test
     void getMissingTodoReturns404() throws Exception {
-        Cookie cookie = registerAndLogin("alice");
-        mockMvc.perform(get("/api/todos/{id}", 999).cookie(cookie))
+        String token = registerAndLogin("alice");
+        mockMvc.perform(get("/api/todos/{id}", 999).header("Authorization", bearer(token)))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("TODO_NOT_FOUND"));
     }
 
     @Test
     void getTodoWithInvalidIdTypeReturns400() throws Exception {
-        Cookie cookie = registerAndLogin("alice");
-        mockMvc.perform(get("/api/todos/abc").cookie(cookie))
+        String token = registerAndLogin("alice");
+        mockMvc.perform(get("/api/todos/abc").header("Authorization", bearer(token)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
     }
 
     @Test
     void getOtherUsersTodoReturns404() throws Exception {
-        Cookie alice = registerAndLogin("alice");
+        String alice = registerAndLogin("alice");
         long id = createTodo(alice, "secret", null);
-        Cookie bob = registerAndLogin("bob");
-        mockMvc.perform(get("/api/todos/{id}", id).cookie(bob))
+        String bob = registerAndLogin("bob");
+        mockMvc.perform(get("/api/todos/{id}", id).header("Authorization", bearer(bob)))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("TODO_NOT_FOUND"));
-        mockMvc.perform(get("/api/todos/{id}", id).cookie(alice))
+        mockMvc.perform(get("/api/todos/{id}", id).header("Authorization", bearer(alice)))
                 .andExpect(status().isOk());
     }
 
     @Test
     void patchTodoUpdatesProvidedFields() throws Exception {
-        Cookie cookie = registerAndLogin("alice");
-        long id = createTodo(cookie, "old", "old content");
+        String token = registerAndLogin("alice");
+        long id = createTodo(token, "old", "old content");
         mockMvc.perform(patch("/api/todos/{id}", id)
-                        .cookie(cookie)
+                        .header("Authorization", bearer(token))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"title\":\"new\",\"completed\":true}"))
                 .andExpect(status().isOk())
@@ -179,10 +178,10 @@ class TodoControllerTest extends ApiTestSupport {
 
     @Test
     void patchTodoWithEmptyBodyReturns400() throws Exception {
-        Cookie cookie = registerAndLogin("alice");
-        long id = createTodo(cookie, "t", null);
+        String token = registerAndLogin("alice");
+        long id = createTodo(token, "t", null);
         mockMvc.perform(patch("/api/todos/{id}", id)
-                        .cookie(cookie)
+                        .header("Authorization", bearer(token))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
                 .andExpect(status().isBadRequest())
@@ -191,9 +190,9 @@ class TodoControllerTest extends ApiTestSupport {
 
     @Test
     void patchMissingTodoReturns404() throws Exception {
-        Cookie cookie = registerAndLogin("alice");
+        String token = registerAndLogin("alice");
         mockMvc.perform(patch("/api/todos/{id}", 999)
-                        .cookie(cookie)
+                        .header("Authorization", bearer(token))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"completed\":true}"))
                 .andExpect(status().isNotFound())
@@ -202,56 +201,56 @@ class TodoControllerTest extends ApiTestSupport {
 
     @Test
     void patchOtherUsersTodoReturns404AndLeavesItUnchanged() throws Exception {
-        Cookie alice = registerAndLogin("alice");
+        String alice = registerAndLogin("alice");
         long id = createTodo(alice, "alice-todo", "original");
-        Cookie bob = registerAndLogin("bob");
+        String bob = registerAndLogin("bob");
         mockMvc.perform(patch("/api/todos/{id}", id)
-                        .cookie(bob)
+                        .header("Authorization", bearer(bob))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"title\":\"hacked\"}"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("TODO_NOT_FOUND"));
-        mockMvc.perform(get("/api/todos/{id}", id).cookie(alice))
+        mockMvc.perform(get("/api/todos/{id}", id).header("Authorization", bearer(alice)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.title").value("alice-todo"));
     }
 
     @Test
     void deleteTodoReturns204ThenGetReturns404() throws Exception {
-        Cookie cookie = registerAndLogin("alice");
-        long id = createTodo(cookie, "to delete", null);
-        mockMvc.perform(delete("/api/todos/{id}", id).cookie(cookie))
+        String token = registerAndLogin("alice");
+        long id = createTodo(token, "to delete", null);
+        mockMvc.perform(delete("/api/todos/{id}", id).header("Authorization", bearer(token)))
                 .andExpect(status().isNoContent());
-        mockMvc.perform(get("/api/todos/{id}", id).cookie(cookie))
+        mockMvc.perform(get("/api/todos/{id}", id).header("Authorization", bearer(token)))
                 .andExpect(status().isNotFound());
     }
 
     @Test
     void deleteMissingTodoReturns404() throws Exception {
-        Cookie cookie = registerAndLogin("alice");
-        mockMvc.perform(delete("/api/todos/{id}", 999).cookie(cookie))
+        String token = registerAndLogin("alice");
+        mockMvc.perform(delete("/api/todos/{id}", 999).header("Authorization", bearer(token)))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("TODO_NOT_FOUND"));
     }
 
     @Test
     void deleteOtherUsersTodoReturns404AndLeavesItIntact() throws Exception {
-        Cookie alice = registerAndLogin("alice");
+        String alice = registerAndLogin("alice");
         long id = createTodo(alice, "alice-todo", null);
-        Cookie bob = registerAndLogin("bob");
-        mockMvc.perform(delete("/api/todos/{id}", id).cookie(bob))
+        String bob = registerAndLogin("bob");
+        mockMvc.perform(delete("/api/todos/{id}", id).header("Authorization", bearer(bob)))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("TODO_NOT_FOUND"));
-        mockMvc.perform(get("/api/todos/{id}", id).cookie(alice))
+        mockMvc.perform(get("/api/todos/{id}", id).header("Authorization", bearer(alice)))
                 .andExpect(status().isOk());
     }
 
     @Test
-    void loggedOutSessionCannotAccessTodos() throws Exception {
-        Cookie cookie = registerAndLogin("alice");
-        mockMvc.perform(post("/api/auth/logout").cookie(cookie))
+    void loggedOutTokenCannotAccessTodos() throws Exception {
+        String token = registerAndLogin("alice");
+        mockMvc.perform(post("/api/auth/logout").header("Authorization", bearer(token)))
                 .andExpect(status().isNoContent());
-        mockMvc.perform(get("/api/todos").cookie(cookie))
+        mockMvc.perform(get("/api/todos").header("Authorization", bearer(token)))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
     }

@@ -1,7 +1,6 @@
 package com.zzyl.backend2.user.controller;
 
 import com.zzyl.backend2.support.ApiTestSupport;
-import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 
@@ -16,8 +15,8 @@ class UserControllerTest extends ApiTestSupport {
 
     @Test
     void getMeReturnsCurrentUser() throws Exception {
-        Cookie cookie = registerAndLogin("alice");
-        mockMvc.perform(get("/api/users/me").cookie(cookie))
+        String token = registerAndLogin("alice");
+        mockMvc.perform(get("/api/users/me").header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.username").value("alice"))
                 .andExpect(jsonPath("$.email").value("alice@example.com"))
@@ -34,15 +33,15 @@ class UserControllerTest extends ApiTestSupport {
 
     @Test
     void updateProfileUpdatesEmailAndNickname() throws Exception {
-        Cookie cookie = registerAndLogin("alice");
+        String token = registerAndLogin("alice");
         mockMvc.perform(patch("/api/users/me")
-                        .cookie(cookie)
+                        .header("Authorization", bearer(token))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"new@example.com\",\"nickname\":\"NewName\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.email").value("new@example.com"))
                 .andExpect(jsonPath("$.nickname").value("NewName"));
-        mockMvc.perform(get("/api/users/me").cookie(cookie))
+        mockMvc.perform(get("/api/users/me").header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.email").value("new@example.com"))
                 .andExpect(jsonPath("$.nickname").value("NewName"));
@@ -52,9 +51,9 @@ class UserControllerTest extends ApiTestSupport {
     void updateProfileRejectsEmailUsedByAnotherUser() throws Exception {
         performRegister("bob", "bob@example.com", "password123", null)
                 .andExpect(status().isCreated());
-        Cookie cookie = registerAndLogin("alice");
+        String token = registerAndLogin("alice");
         mockMvc.perform(patch("/api/users/me")
-                        .cookie(cookie)
+                        .header("Authorization", bearer(token))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"bob@example.com\"}"))
                 .andExpect(status().isConflict())
@@ -63,9 +62,9 @@ class UserControllerTest extends ApiTestSupport {
 
     @Test
     void updateProfileWithEmptyBodyReturns400() throws Exception {
-        Cookie cookie = registerAndLogin("alice");
+        String token = registerAndLogin("alice");
         mockMvc.perform(patch("/api/users/me")
-                        .cookie(cookie)
+                        .header("Authorization", bearer(token))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
                 .andExpect(status().isBadRequest())
@@ -74,9 +73,9 @@ class UserControllerTest extends ApiTestSupport {
 
     @Test
     void updateProfileWithInvalidEmailReturns400() throws Exception {
-        Cookie cookie = registerAndLogin("alice");
+        String token = registerAndLogin("alice");
         mockMvc.perform(patch("/api/users/me")
-                        .cookie(cookie)
+                        .header("Authorization", bearer(token))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"not-an-email\"}"))
                 .andExpect(status().isBadRequest())
@@ -94,9 +93,9 @@ class UserControllerTest extends ApiTestSupport {
 
     @Test
     void changePasswordRejectsWrongCurrentPassword() throws Exception {
-        Cookie cookie = registerAndLogin("alice");
+        String token = registerAndLogin("alice");
         mockMvc.perform(put("/api/users/me/password")
-                        .cookie(cookie)
+                        .header("Authorization", bearer(token))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"currentPassword\":\"wrong-password\",\"newPassword\":\"newPassword123\"}"))
                 .andExpect(status().isBadRequest())
@@ -105,9 +104,9 @@ class UserControllerTest extends ApiTestSupport {
 
     @Test
     void changePasswordUpdatesPassword() throws Exception {
-        Cookie cookie = registerAndLogin("alice");
+        String token = registerAndLogin("alice");
         mockMvc.perform(put("/api/users/me/password")
-                        .cookie(cookie)
+                        .header("Authorization", bearer(token))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"currentPassword\":\"password123\",\"newPassword\":\"newPassword123\"}"))
                 .andExpect(status().isNoContent());
@@ -124,9 +123,9 @@ class UserControllerTest extends ApiTestSupport {
 
     @Test
     void changePasswordRejectsShortNewPassword() throws Exception {
-        Cookie cookie = registerAndLogin("alice");
+        String token = registerAndLogin("alice");
         mockMvc.perform(put("/api/users/me/password")
-                        .cookie(cookie)
+                        .header("Authorization", bearer(token))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"currentPassword\":\"password123\",\"newPassword\":\"short\"}"))
                 .andExpect(status().isBadRequest())
@@ -135,9 +134,9 @@ class UserControllerTest extends ApiTestSupport {
 
     @Test
     void changePasswordRejectsSamePassword() throws Exception {
-        Cookie cookie = registerAndLogin("alice");
+        String token = registerAndLogin("alice");
         mockMvc.perform(put("/api/users/me/password")
-                        .cookie(cookie)
+                        .header("Authorization", bearer(token))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"currentPassword\":\"password123\",\"newPassword\":\"password123\"}"))
                 .andExpect(status().isBadRequest())

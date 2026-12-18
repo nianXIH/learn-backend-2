@@ -1,8 +1,9 @@
 package com.zzyl.backend2.auth.controller;
 
-import com.zzyl.backend2.auth.AuthCookies;
-import com.zzyl.backend2.auth.SessionAuthService;
-import com.zzyl.backend2.auth.SessionProperties;
+import com.zzyl.backend2.auth.BearerTokens;
+import com.zzyl.backend2.auth.LoginResponse;
+import com.zzyl.backend2.auth.TokenAuthService;
+import com.zzyl.backend2.auth.TokenProperties;
 import com.zzyl.backend2.user.model.LoginRequest;
 import com.zzyl.backend2.user.model.RegisterRequest;
 import com.zzyl.backend2.user.model.User;
@@ -12,9 +13,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -28,14 +27,14 @@ public class AuthController {
     private static final Logger log = LoggerFactory.getLogger(AuthController.class);
 
     private final UserService userService;
-    private final SessionAuthService sessionAuthService;
-    private final SessionProperties sessionProperties;
+    private final TokenAuthService tokenAuthService;
+    private final TokenProperties tokenProperties;
 
-    public AuthController(UserService userService, SessionAuthService sessionAuthService,
-                          SessionProperties sessionProperties) {
+    public AuthController(UserService userService, TokenAuthService tokenAuthService,
+                          TokenProperties tokenProperties) {
         this.userService = userService;
-        this.sessionAuthService = sessionAuthService;
-        this.sessionProperties = sessionProperties;
+        this.tokenAuthService = tokenAuthService;
+        this.tokenProperties = tokenProperties;
     }
 
     @PostMapping("/register")
@@ -45,30 +44,20 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public ResponseEntity<UserResponse> login(@Valid @RequestBody LoginRequest request,
-                                              HttpServletRequest httpRequest) {
+    public ResponseEntity<LoginResponse> login(@Valid @RequestBody LoginRequest request) {
         User user = userService.authenticate(request.username(), request.password());
-        String previousSessionId = AuthCookies.extract(httpRequest, sessionProperties.getCookieName());
-        String sessionId = sessionAuthService.renewSession(previousSessionId, user.getId());
-        ResponseCookie cookie = AuthCookies.create(
-                sessionProperties.getCookieName(), sessionId,
-                sessionProperties.getTtl(), sessionProperties.isCookieSecure());
+        TokenAuthService.IssuedToken issued = tokenAuthService.issue(user.getId());
         log.debug("User '{}' logged in", user.getUsername());
-        return ResponseEntity.ok()
-                .header(HttpHeaders.SET_COOKIE, cookie.toString())
-                .body(UserResponse.from(user));
+        return ResponseEntity.ok(new LoginResponse(
+                issued.value(), "Bearer", tokenProperties.getTtl().toSeconds(), UserResponse.from(user)));
     }
 
     @PostMapping("/logout")
     public ResponseEntity<Void> logout(HttpServletRequest request) {
-        String sessionId = AuthCookies.extract(request, sessionProperties.getCookieName());
-        if (sessionId != null) {
-            sessionAuthService.destroy(sessionId);
+        String token = BearerTokens.extract(request);
+        if (token != null) {
+            tokenAuthService.revoke(token);
         }
-        ResponseCookie expired = AuthCookies.expired(
-                sessionProperties.getCookieName(), sessionProperties.isCookieSecure());
-        return ResponseEntity.noContent()
-                .header(HttpHeaders.SET_COOKIE, expired.toString())
-                .build();
+        return ResponseEntity.noContent().build();
     }
 }
