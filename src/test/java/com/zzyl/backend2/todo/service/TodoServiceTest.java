@@ -22,6 +22,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+/**
+ * TodoService 单元测试：Mockito 模拟仓储，不连数据库，
+ * 专注业务规则：默认值、用户范围、部分更新、空字段/空白标题校验、404 分支。
+ */
 class TodoServiceTest {
 
     private TodoRepository todoRepository;
@@ -33,6 +37,7 @@ class TodoServiceTest {
         todoService = new TodoService(todoRepository);
     }
 
+    /** 构造一条“已存在”的 Todo，供查询/更新/删除用例复用 */
     private Todo existingTodo(Long id, Long userId) {
         Todo todo = new Todo();
         todo.setId(id);

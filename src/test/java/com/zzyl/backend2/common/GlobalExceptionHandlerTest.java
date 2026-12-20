@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+/** 全局异常处理回归：不存在的静态资源（如 /favicon.ico）应返回 404 而不是 500 */
 class GlobalExceptionHandlerTest extends ApiTestSupport {
 
     @Test

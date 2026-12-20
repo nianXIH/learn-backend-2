@@ -5,9 +5,11 @@
  * 后续请求通过 Authorization: Bearer <token> 携带；收到 401 时清除登录态并回到登录页。
  */
 
+// localStorage 键名：Token 与本地估算的过期时间戳（毫秒）
 const TOKEN_STORAGE_KEY = 'backend2.accessToken';
 const EXPIRES_STORAGE_KEY = 'backend2.accessTokenExpiresAt';
 
+// 页面级内存状态：与 localStorage 中的登录态保持同步
 const state = {
     token: localStorage.getItem(TOKEN_STORAGE_KEY) || '',
     expiresAt: Number(localStorage.getItem(EXPIRES_STORAGE_KEY) || 0),
@@ -133,6 +135,7 @@ function handleSessionExpired() {
     }
 }
 
+/** 登录成功：保存 Token 与过期时间到内存和 localStorage（刷新页面后仍可恢复登录态） */
 function saveSession(loginData) {
     state.token = loginData.accessToken;
     const seconds = Number(loginData.expiresIn) || 0;
@@ -142,6 +145,7 @@ function saveSession(loginData) {
     state.currentUser = loginData.user || null;
 }
 
+/** 清除登录态：内存状态 + localStorage 一起清，避免残留凭据 */
 function clearSession() {
     state.token = '';
     state.expiresAt = 0;
@@ -153,10 +157,12 @@ function clearSession() {
     localStorage.removeItem(EXPIRES_STORAGE_KEY);
 }
 
+/** 本地过期判断（仅用于页面初始化体验，最终以后端 401 为准） */
 function isSessionExpired() {
     return state.expiresAt > 0 && Date.now() >= state.expiresAt;
 }
 
+/** 把后端 ISO 时间字符串格式化为中文本地时间；空值/非法值降级显示 */
 function formatTime(value) {
     if (!value) {
         return '-';
@@ -193,6 +199,7 @@ function resetAppDom() {
     setMessage($('editMessage'), '', '');
 }
 
+/** 切到未登录视图，并清空已登录区域的所有 DOM（防上一位用户数据残留） */
 function showAuthView() {
     $('authSection').hidden = false;
     $('appSection').hidden = true;
@@ -201,6 +208,7 @@ function showAuthView() {
     resetAppDom();
 }
 
+/** 切到已登录视图：隐藏登录/注册，显示资料、密码与 Todo 区域 */
 function showAppView() {
     $('authSection').hidden = true;
     $('appSection').hidden = false;
@@ -209,6 +217,7 @@ function showAppView() {
     renderCurrentUserLabel();
 }
 
+/** 登录/注册页签切换，同时清空两边的提示消息 */
 function switchAuthTab(mode) {
     const isLogin = mode === 'login';
     $('loginForm').hidden = !isLogin;
@@ -223,6 +232,7 @@ function switchAuthTab(mode) {
 
 /* ========== 用户资料 ========== */
 
+/** 顶栏用户名徽章：优先显示昵称，附带 @username */
 function renderCurrentUserLabel() {
     const label = $('currentUserLabel');
     if (!state.currentUser) {
@@ -233,6 +243,7 @@ function renderCurrentUserLabel() {
     label.textContent = `${name}（@${state.currentUser.username}）`;
 }
 
+/** 渲染资料卡片，并把当前值回填到“修改基本信息”表单 */
 function renderProfile() {
     const user = state.currentUser;
     if (!user) {
@@ -249,6 +260,7 @@ function renderProfile() {
     renderCurrentUserLabel();
 }
 
+/** 拉取当前用户资料（GET /api/users/me）并渲染 */
 async function loadProfile() {
     const user = await apiRequest('/api/users/me');
     state.currentUser = user;
@@ -257,6 +269,7 @@ async function loadProfile() {
 
 /* ========== Todo 列表 ========== */
 
+/** 向详情列表追加一行；用 textContent 赋值，天然避免 XSS */
 function appendDetailRow(dl, label, value) {
     const row = document.createElement('div');
     const dt = document.createElement('dt');
@@ -267,6 +280,7 @@ function appendDetailRow(dl, label, value) {
     dl.append(row);
 }
 
+/** 渲染单条 Todo 的详情面板 */
 function renderTodoDetail(todo) {
     const body = $('todoDetailBody');
     body.innerHTML = '';
@@ -279,6 +293,7 @@ function renderTodoDetail(todo) {
     $('todoDetail').hidden = false;
 }
 
+/** 关闭详情面板并清除“正在查看哪条”的记录 */
 function closeTodoDetail() {
     const detail = $('todoDetail');
     if (detail) {
@@ -287,6 +302,11 @@ function closeTodoDetail() {
     state.detailTodoId = null;
 }
 
+/**
+ * 构造单条 Todo 的 DOM 节点。
+ * 全部用 createElement + textContent，不拼 innerHTML，防止标题/内容中的脚本被执行；
+ * 操作按钮带 data-action，由列表容器统一做事件委托。
+ */
 function createTodoItem(todo) {
     const item = document.createElement('article');
     item.className = `todo-item${todo.completed ? ' is-completed' : ''}`;
@@ -340,6 +360,7 @@ function createTodoItem(todo) {
     return item;
 }
 
+/** 重绘整个列表；若正在查看的 Todo 已不在列表中，顺手关闭详情 */
 function renderTodos() {
     const list = $('todoList');
     list.innerHTML = '';
@@ -353,6 +374,7 @@ function renderTodos() {
     }
 }
 
+/** 拉取当前用户的 Todo 列表（GET /api/todos）并重绘 */
 async function loadTodos() {
     const todos = await apiRequest('/api/todos');
     state.todos = Array.isArray(todos) ? todos : [];
@@ -361,6 +383,7 @@ async function loadTodos() {
 
 /* ========== Todo 操作 ========== */
 
+/** 查看详情：404 说明该条已被删除，静默刷新列表保持页面一致 */
 async function openTodoDetail(todoId) {
     try {
         const todo = await apiRequest(`/api/todos/${todoId}`);
@@ -377,6 +400,7 @@ async function openTodoDetail(todoId) {
     }
 }
 
+/** 打开编辑弹窗：用内存中的当前值回填表单；showModal 不可用时降级为 open 属性 */
 function openEditDialog(todoId) {
     const todo = state.todos.find((item) => item.id === todoId);
     if (!todo) {
@@ -395,6 +419,7 @@ function openEditDialog(todoId) {
     }
 }
 
+/** 关闭编辑弹窗并清除 editingTodoId（退出/401 清理时也会调用） */
 function closeEditDialog() {
     const dialog = $('editDialog');
     if (dialog.open) {
@@ -405,6 +430,7 @@ function closeEditDialog() {
     state.editingTodoId = null;
 }
 
+/** 切换完成状态：PATCH 只提交 completed 一个字段（部分更新语义） */
 async function toggleTodo(todoId) {
     const todo = state.todos.find((item) => item.id === todoId);
     if (!todo) {
@@ -428,6 +454,7 @@ async function toggleTodo(todoId) {
     }
 }
 
+/** 删除 Todo：先 confirm 二次确认，成功后刷新列表并关闭对应详情 */
 async function deleteTodo(todoId) {
     const todo = state.todos.find((item) => item.id === todoId);
     if (!todo) {
@@ -454,6 +481,7 @@ async function deleteTodo(todoId) {
     }
 }
 
+/** 静默刷新列表：用于 404 后的自愈，失败也不重复弹错误（401 由统一逻辑处理） */
 async function refreshTodosQuietly() {
     try {
         await loadTodos();
@@ -490,6 +518,7 @@ function bindFormSubmit(formId, handler) {
     });
 }
 
+/** 集中绑定所有交互事件；表单统一走 bindFormSubmit 获得防重复提交能力 */
 function bindEvents() {
     // 登录 / 注册切换
     $('tabLogin').addEventListener('click', () => switchAuthTab('login'));
@@ -730,6 +759,7 @@ function bindEvents() {
 
 /* ========== 初始化 ========== */
 
+/** 页面刷新后恢复登录态：拉资料与列表；401 由 apiRequest 统一跳回登录页 */
 async function initializeSession() {
     try {
         await loadProfile();
@@ -742,6 +772,7 @@ async function initializeSession() {
     }
 }
 
+// 入口：有未过期 Token 则直接进入应用，否则展示登录页
 document.addEventListener('DOMContentLoaded', () => {
     bindEvents();
     if (state.token && !isSessionExpired()) {

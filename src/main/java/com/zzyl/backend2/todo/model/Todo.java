@@ -6,14 +6,22 @@ import com.baomidou.mybatisplus.annotation.TableName;
 
 import java.time.Instant;
 
+/**
+ * Todo 实体，对应 todos 表。对外响应使用 {@link TodoResponse}，不直接暴露实体。
+ */
 @TableName("todos")
 public class Todo {
 
+    /** 主键，数据库自增 */
     @TableId(type = IdType.AUTO)
     private Long id;
+    /** 归属用户 id（外键 -> users.id），数据隔离的依据 */
     private Long userId;
+    /** 标题，必填，最长 100 */
     private String title;
+    /** 内容，可选，最长 1000 */
     private String content;
+    /** 是否完成，数据库用 TINYINT(1) 存储 */
     private boolean completed;
     private Instant createdAt;
     private Instant updatedAt;

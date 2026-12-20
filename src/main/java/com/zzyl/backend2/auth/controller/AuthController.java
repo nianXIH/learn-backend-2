@@ -28,6 +28,13 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+/**
+ * 认证接口：注册、登录、退出登录（路径前缀 /api/auth）。
+ * <p>
+ * 职责边界：Controller 只做参数接收与响应组装；
+ * 用户校验/密码散列在 {@link UserService}，Token 签发/撤销在 {@link TokenAuthService}。
+ * 本项目不使用 Cookie/Session，登录态完全由客户端保存的 Bearer Token 表达。
+ */
 @Tag(name = "认证", description = "注册、登录与退出登录")
 @RestController
 @RequestMapping("/api/auth")
@@ -46,6 +53,7 @@ public class AuthController {
         this.tokenProperties = tokenProperties;
     }
 
+    /** 注册：@Valid 触发 Bean Validation，失败由全局异常处理转成 400 + details */
     @Operation(summary = "注册", description = "创建新用户；用户名与邮箱唯一，密码只保存 BCrypt 散列")
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "注册成功，返回 User 对象（不含密码散列）"),
@@ -61,6 +69,7 @@ public class AuthController {
         return ResponseEntity.status(HttpStatus.CREATED).body(UserResponse.from(user));
     }
 
+    /** 登录：先校验用户名密码，再签发 JWT；响应不设置任何 Cookie */
     @Operation(summary = "登录",
             description = "校验用户名密码并签发 HS256 JWT Access Token（默认 30 分钟有效）；"
                     + "Token 通过 Authorization: Bearer 传递，响应不设置 Cookie")
@@ -82,6 +91,7 @@ public class AuthController {
                 issued.value(), "Bearer", tokenProperties.getTtl().toSeconds(), UserResponse.from(user)));
     }
 
+    /** 退出登录：幂等设计，带不带 Token 都返回 204；带有效 Token 时将其撤销 */
     @Operation(summary = "退出登录",
             description = "若携带有效 Bearer Token，将其 jti 加入撤销名单使其立即失效；幂等，始终返回 204。"
                     + "文档标记为需认证以便 Swagger UI 携带当前 Token；实际不带 Token 调用也返回 204")

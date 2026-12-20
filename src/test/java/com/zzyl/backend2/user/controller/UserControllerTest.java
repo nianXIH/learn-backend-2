@@ -11,6 +11,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+/**
+ * 用户接口集成测试：查当前用户（不泄露密码散列）、未登录 401、
+ * 改资料（邮箱冲突 409、空提交/非法邮箱 400）、
+ * 改密码（当前密码错误、新旧相同、过短、成功后旧密码失效）。
+ */
 class UserControllerTest extends ApiTestSupport {
 
     @Test

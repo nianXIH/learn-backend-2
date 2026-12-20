@@ -19,6 +19,11 @@ import java.time.Instant;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+/**
+ * 数据库约束与事务测试（真实 MySQL，不用 Mockito）：
+ * 用户名/邮箱唯一约束确实生效、Repository 把冲突翻译成 409 业务码、
+ * 事务中抛异常会回滚（插入的数据不会残留）。
+ */
 @SpringBootTest
 @TestPropertySource(properties =
         "app.auth.token.secret=test-only-token-secret-0123456789abcdef0123456789abcdef")
@@ -42,6 +47,7 @@ class UserRepositoryConstraintTest {
         jdbcTemplate.update("DELETE FROM users");
     }
 
+    /** 构造测试用户；散列是固定假值，本类不关心密码逻辑 */
     private User newUser(String username, String email) {
         User user = new User();
         user.setUsername(username);

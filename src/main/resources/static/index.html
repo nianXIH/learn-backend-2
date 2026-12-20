@@ -1,4 +1,12 @@
 <!DOCTYPE html>
+<!--
+  TodoList 单页结构（无框架，原生 HTML）：
+  - authSection：未登录时的登录/注册页签表单
+  - appSection：已登录后的资料卡片、修改密码、Todo 列表与详情
+  - editDialog：编辑待办弹窗（位于 main 之外，退出/401 时需显式关闭）
+  所有表单带 novalidate：关闭浏览器原生气泡校验，统一由后端 Bean Validation 返回 details 展示。
+  交互逻辑全部在 /js/app.js，样式在 /css/style.css。
+-->
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">

@@ -13,11 +13,16 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
+/**
+ * 持久化验证：用两个先后启动再关闭的 Spring 上下文模拟“应用重启”，
+ * 证明用户与 Todo 数据存在 MySQL 而不是内存里，重启后仍可读取。
+ */
 class PersistenceRestartTest {
 
     private static final String USERNAME = "restart_user";
     private static final String EMAIL = "restart_user@example.com";
 
+    /** 启动一个非 Web 的独立上下文（不占端口），用完即关 */
     private ConfigurableApplicationContext startContext() {
         return new SpringApplicationBuilder(Backend2Application.class)
                 .web(WebApplicationType.NONE)

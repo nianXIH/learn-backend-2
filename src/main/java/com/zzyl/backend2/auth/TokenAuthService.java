@@ -22,16 +22,18 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Token authentication using HMAC-SHA256 signed JWTs (HS256).
- * Tokens are carried in the Authorization: Bearer header and contain only minimal claims:
- * sub (user id), iss, iat, exp and jti.
+ * Token 认证核心服务：使用 HMAC-SHA256（HS256）签名的 JWT。
  * <p>
- * Revocation keeps an in-memory denylist of jti values until their expiry. That list is local to a
- * single instance and disappears on restart; a multi-instance deployment would need a shared store.
+ * Token 通过请求头 {@code Authorization: Bearer <token>} 传递，只携带最小声明：
+ * sub（用户 id）、iss（签发者）、iat（签发时间）、exp（过期时间）、jti（Token 唯一编号）。
+ * <p>
+ * 退出登录采用“内存撤销名单”：把 jti 记入名单直到其自然过期。
+ * 名单只属于当前实例，重启后清空；多实例部署需要换成共享存储（如 Redis）。
  */
 @Service
 public class TokenAuthService {
 
+    /** 签发结果：Token 字符串与过期时间（返回给前端用于本地过期判断） */
     public record IssuedToken(String value, Instant expiresAt) {
     }
 
@@ -40,12 +42,14 @@ public class TokenAuthService {
     private final Clock clock;
     private final MACSigner signer;
     private final MACVerifier verifier;
+    /** 撤销名单：jti -> 该 Token 的过期时间；过期后可安全移除 */
     private final ConcurrentHashMap<String, Instant> revokedTokens = new ConcurrentHashMap<>();
 
     public TokenAuthService(TokenProperties properties, UserRepository userRepository, Clock clock) {
         this.properties = properties;
         this.userRepository = userRepository;
         this.clock = clock;
+        // HS256 要求密钥至少 32 字节，启动时即校验，避免运行期才暴露配置错误
         byte[] secret = properties.getSecret() == null
                 ? new byte[0]
                 : properties.getSecret().getBytes(StandardCharsets.UTF_8);
@@ -60,10 +64,15 @@ public class TokenAuthService {
         }
     }
 
+    /**
+     * 登录成功后签发 Access Token。
+     * 每次签发都生成随机 jti，使“退出登录”可以精确撤销这一个 Token。
+     */
     public IssuedToken issue(Long userId) {
         purgeExpiredRevocations();
         Instant now = clock.instant();
         Instant expiresAt = now.plus(properties.getTtl());
+        // 只放最小必要声明，不放用户名/邮箱等敏感信息（JWT 载荷可被 Base64 解码）
         JWTClaimsSet claims = new JWTClaimsSet.Builder()
                 .subject(String.valueOf(userId))
                 .issuer(properties.getIssuer())
@@ -80,12 +89,18 @@ public class TokenAuthService {
         return new IssuedToken(jwt.serialize(), expiresAt);
     }
 
+    /**
+     * 校验 Token 并返回当前用户；任何一步不通过都返回空（由调用方转成 401）。
+     * 校验顺序：签名/声明 -> 撤销名单 -> 用户存在且启用。
+     * 每次请求都查库，保证禁用账户、删除用户能立即生效。
+     */
     public Optional<CurrentUser> authenticate(String token) {
         Optional<JWTClaimsSet> parsed = parseAndVerify(token);
         if (parsed.isEmpty()) {
             return Optional.empty();
         }
         JWTClaimsSet claims = parsed.get();
+        // 已退出登录的 Token 即使签名正确、未过期也拒绝
         if (revokedTokens.containsKey(claims.getJWTID())) {
             return Optional.empty();
         }
@@ -102,6 +117,7 @@ public class TokenAuthService {
         return Optional.of(new CurrentUser(userId));
     }
 
+    /** 退出登录：把 Token 的 jti 加入撤销名单，使其立即失效；无效 Token 直接忽略（幂等） */
     public void revoke(String token) {
         Optional<JWTClaimsSet> parsed = parseAndVerify(token);
         if (parsed.isEmpty()) {
@@ -112,17 +128,23 @@ public class TokenAuthService {
         purgeExpiredRevocations();
     }
 
+    /** 清理已过期的撤销记录：Token 自然过期后无需再占用名单，防止内存无限增长 */
     private void purgeExpiredRevocations() {
         Instant now = clock.instant();
         revokedTokens.entrySet().removeIf(entry -> !now.isBefore(entry.getValue()));
     }
 
+    /**
+     * 解析并校验 JWT：算法必须为 HS256、签名正确、iss 匹配、未过期、sub/jti 非空。
+     * 任何异常（格式错误、签名不符等）都视为无效，不向调用方泄露细节。
+     */
     private Optional<JWTClaimsSet> parseAndVerify(String token) {
         if (token == null || token.isBlank()) {
             return Optional.empty();
         }
         try {
             SignedJWT jwt = SignedJWT.parse(token);
+            // 固定算法白名单，防止“算法混淆”类攻击（如把算法改成 none）
             if (!JWSAlgorithm.HS256.equals(jwt.getHeader().getAlgorithm())) {
                 return Optional.empty();
             }

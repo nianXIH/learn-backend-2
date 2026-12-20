@@ -9,10 +9,11 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * OpenAPI / Swagger UI configuration.
+ * OpenAPI / Swagger UI 配置（Bonus 交互式接口文档）。
  * <p>
- * The global {@code bearerAuth} requirement only tells Swagger UI to send the Authorization header
- * for protected operations; actual authentication is still enforced by {@code CurrentUserArgumentResolver}.
+ * 全局 {@code bearerAuth} 安全方案只是告诉 Swagger UI 为受保护接口自动携带 Authorization 头；
+ * 真正的认证仍由 {@code CurrentUserArgumentResolver} 在服务端强制执行。
+ * 公开接口（注册/登录）通过 {@code @SecurityRequirements} 清空该要求。
  */
 @Configuration
 public class OpenApiConfig {

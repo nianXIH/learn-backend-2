@@ -395,6 +395,7 @@ mvn test
 
 ## API 文档与验证记录
 
+- 代码阅读指南：[docs/code-reading-guide.md](docs/code-reading-guide.md)（目录地图、推荐阅读顺序、请求链路、认证/数据层/错误处理详解、测试地图与常见问题）
 - 网页页面：`http://localhost:8083/`（注册、登录、资料、改密、TodoList 操作）
 - 静态接口文档：[docs/api.md](docs/api.md)
 - 交互式文档（Swagger UI）：应用启动后访问 `http://localhost:8083/swagger-ui.html`（OpenAPI JSON：`/v3/api-docs`）

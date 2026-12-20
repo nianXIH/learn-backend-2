@@ -16,8 +16,14 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+/**
+ * Todo 接口集成测试：未登录 401、创建/校验失败/坏 JSON、
+ * 列表只含自己的数据、详情/更新/删除、越权访问他人 Todo 统一 404、
+ * 部分更新语义（未提供字段不变）。
+ */
 class TodoControllerTest extends ApiTestSupport {
 
+    /** 测试工具：创建一条 Todo 并返回其 id */
     private long createTodo(String token, String title, String content) throws Exception {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("title", title);
@@ -33,6 +39,7 @@ class TodoControllerTest extends ApiTestSupport {
         return objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asLong();
     }
 
+    /** 测试工具：通过 /api/users/me 取当前用户 id，用于断言归属 */
     private long userId(String token) throws Exception {
         MvcResult result = mockMvc.perform(get("/api/users/me").header("Authorization", bearer(token)))
                 .andExpect(status().isOk())

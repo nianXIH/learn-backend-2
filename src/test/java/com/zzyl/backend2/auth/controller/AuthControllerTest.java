@@ -11,6 +11,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+/**
+ * 认证接口集成测试：注册成功/重复/校验失败、登录返回 Bearer 且无 Cookie、
+ * 错误凭据统一 401、退出撤销 Token、退出幂等、受保护接口无/坏 Token 401、
+ * 篡改 Token 拒绝、禁用账户后 Token 立即失效。
+ */
 class AuthControllerTest extends ApiTestSupport {
 
     @Test

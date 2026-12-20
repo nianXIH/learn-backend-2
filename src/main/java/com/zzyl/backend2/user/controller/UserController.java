@@ -22,6 +22,12 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+/**
+ * 当前登录用户的资料与密码接口（路径前缀 /api/users/me，全部需登录）。
+ * <p>
+ * 路径中的 me 表示“操作自己”：用户 id 一律来自 CurrentUser（Token 解析），
+ * 不接受客户端指定其他用户 id，因此不存在横向越权入口。
+ */
 @Tag(name = "用户", description = "当前登录用户的资料与密码（需登录）")
 @RestController
 @RequestMapping("/api/users/me")
@@ -33,6 +39,7 @@ public class UserController {
         this.userService = userService;
     }
 
+    /** 查询当前用户公开信息（UserResponse 不含密码散列） */
     @Operation(summary = "查询当前用户", description = "返回当前 Bearer Token 对应的用户信息")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "成功，返回 User 对象"),
@@ -44,6 +51,7 @@ public class UserController {
         return UserResponse.from(userService.getById(currentUser.id()));
     }
 
+    /** 部分更新资料：PATCH 语义，未提供的字段保持原值 */
     @Operation(summary = "修改当前用户资料", description = "可只提供 email 或 nickname 的任意子集，至少提供一项；邮箱唯一")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "成功，返回更新后的 User 对象"),
@@ -60,6 +68,7 @@ public class UserController {
         return UserResponse.from(userService.updateProfile(currentUser.id(), request.email(), request.nickname()));
     }
 
+    /** 修改密码：用 PUT（整体替换密码这一子资源），成功返回 204 无响应体 */
     @Operation(summary = "修改密码",
             description = "校验当前密码后更新为新密码，旧密码随即失效；已知限制：不会撤销该用户已签发的其他 Token")
     @ApiResponses({

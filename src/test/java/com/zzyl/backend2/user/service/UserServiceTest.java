@@ -22,6 +22,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+/**
+ * UserService 单元测试：Mockito 模拟仓储 + 真实 BCrypt（cost=4 加快测试），
+ * 覆盖注册散列/唯一预检、登录各种失败分支、禁用账户、改资料与改密码规则。
+ */
 class UserServiceTest {
 
     private UserRepository userRepository;
@@ -35,6 +39,7 @@ class UserServiceTest {
         userService = new UserService(userRepository, passwordEncoder);
     }
 
+    /** 构造“已存在”用户，密码用真实 BCrypt 散列，便于验证匹配逻辑 */
     private User existingUser(String username, String email, String rawPassword) {
         User user = new User();
         user.setId(10L);

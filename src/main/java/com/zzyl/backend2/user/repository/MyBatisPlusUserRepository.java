@@ -10,6 +10,12 @@ import org.springframework.stereotype.Repository;
 
 import java.util.Optional;
 
+/**
+ * UserRepository 的 MyBatis-Plus 实现：把接口方法翻译成 Mapper 调用。
+ * <p>
+ * 关键职责：把数据库唯一约束冲突（DuplicateKeyException）翻译成业务错误码，
+ * 使并发注册/改邮箱时仍返回明确的 409，而不是笼统的 500。
+ */
 @Repository
 public class MyBatisPlusUserRepository implements UserRepository {
 
@@ -36,6 +42,7 @@ public class MyBatisPlusUserRepository implements UserRepository {
                 new LambdaQueryWrapper<User>().eq(User::getEmail, email)));
     }
 
+    /** 保存用户；捕获唯一约束冲突并翻译为 USERNAME_TAKEN / EMAIL_TAKEN */
     @Override
     public User save(User user) {
         try {
@@ -50,6 +57,11 @@ public class MyBatisPlusUserRepository implements UserRepository {
         return user;
     }
 
+    /**
+     * 根据异常消息中的约束名判断冲突字段。
+     * 约束名与 V1__init_schema.sql 中的 uk_users_username / uk_users_email 对应；
+     * 无法识别时兜底为 USER_ALREADY_EXISTS。
+     */
     private BusinessException translateDuplicateKey(DuplicateKeyException ex) {
         String message = ex.getMessage() == null ? "" : ex.getMessage();
         if (message.contains("uk_users_username")) {

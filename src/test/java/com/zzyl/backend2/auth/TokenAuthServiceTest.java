@@ -28,6 +28,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+/**
+ * TokenAuthService 单元测试：不启动 Spring，用 Mockito 模拟仓储、
+ * 用可推进的 MutableClock 精确控制时间，覆盖签发/过期边界/篡改/错误密钥/
+ * 错误算法/错误 iss/撤销名单/禁用用户等认证分支。
+ */
 class TokenAuthServiceTest {
 
     private static final Instant START = Instant.parse("2026-12-18T00:00:00Z");
@@ -35,6 +40,7 @@ class TokenAuthServiceTest {
     private static final String OTHER_SECRET = "another-unit-test-secret-0123456789abcdef0123456789";
     private static final String ISSUER = "backend2";
 
+    /** 可手动推进的时钟，用于验证“刚好过期”等时间边界 */
     private static class MutableClock extends Clock {
         private Instant now;
 
@@ -97,6 +103,7 @@ class TokenAuthServiceTest {
         return jwt.serialize();
     }
 
+    /** 篡改签名段的一个字符，模拟伪造 Token */
     private String tamperSignature(String token) {
         String[] parts = token.split("\\.");
         String signature = parts[2];

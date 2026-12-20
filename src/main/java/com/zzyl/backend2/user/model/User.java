@@ -6,19 +6,32 @@ import com.baomidou.mybatisplus.annotation.TableName;
 
 import java.time.Instant;
 
+/**
+ * 用户实体，对应 users 表（字段名由驼峰自动映射为下划线列名）。
+ * <p>
+ * 注意：这是持久化实体，不直接返回给客户端；
+ * 对外响应一律用 {@link UserResponse}，避免泄露 passwordHash。
+ */
 @TableName("users")
 public class User {
 
+    /** 主键，数据库自增 */
     @TableId(type = IdType.AUTO)
     private Long id;
+    /** 用户名，唯一（uk_users_username） */
     private String username;
+    /** 邮箱，唯一（uk_users_email） */
     private String email;
+    /** 昵称，可为空 */
     private String nickname;
+    /** BCrypt 密码散列，绝不存明文、绝不返回给客户端 */
     private String passwordHash;
+    /** 账户状态：ACTIVE 启用 / DISABLED 禁用 */
     private String status;
     private Instant createdAt;
     private Instant updatedAt;
 
+    /** 是否启用；登录与每次 Token 认证都会检查 */
     public boolean isActive() {
         return "ACTIVE".equals(status);
     }
